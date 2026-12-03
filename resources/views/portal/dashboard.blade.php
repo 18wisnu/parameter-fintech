@@ -6,7 +6,13 @@
     $rp = fn ($n) => 'Rp ' . number_format((float) $n, 0, ',', '.');
     $period = fn ($i) => \Carbon\Carbon::parse($i->period_date)->locale('id')->translatedFormat('F Y');
     $total = $unpaid->sum('amount');
-    $isolated = $customer->is_isolated || $customer->status === 'isolated';
+    $service = $customer->displayStatus();
+    $isolated = $service === 'isolated';
+    [$svcLabel, $svcDot, $svcText, $svcNote] = [
+        'active' => ['Aktif', 'bg-emerald-500', 'text-emerald-700', 'Internet berjalan normal.'],
+        'isolated' => ['Terisolir', 'bg-rose-500', 'text-rose-700', 'Layanan dihentikan sementara karena tagihan belum dibayar. Lunasi tagihan agar aktif kembali.'],
+        'inactive' => ['Nonaktif', 'bg-slate-400', 'text-slate-600', 'Layanan sudah tidak aktif. Hubungi kami bila ingin berlangganan lagi.'],
+    ][$service];
     $waText = fn ($i) => 'Halo ' . $business->name . ', saya ' . $customer->name . ($customer->customer_id ? " (ID {$customer->customer_id})" : '')
         . ' ingin konfirmasi pembayaran tagihan ' . $i->invoice_number . ' sebesar ' . $rp($i->amount) . '.';
 @endphp
@@ -41,8 +47,21 @@
 </div>
 @endif
 
+{{-- Status layanan --}}
+<div class="mt-5 bg-white rounded-2xl border border-slate-100 p-4 flex items-start gap-3">
+    <span class="relative mt-1.5 flex h-3 w-3 shrink-0">
+        @if($service === 'active')<span class="absolute inline-flex h-full w-full rounded-full {{ $svcDot }} opacity-60 animate-ping"></span>@endif
+        <span class="relative inline-flex h-3 w-3 rounded-full {{ $svcDot }}"></span>
+    </span>
+    <div class="min-w-0">
+        <p class="text-xs text-slate-400">Status layanan</p>
+        <p class="font-bold {{ $svcText }}">{{ $svcLabel }}</p>
+        <p class="text-xs text-slate-500 mt-0.5">{{ $svcNote }}</p>
+    </div>
+</div>
+
 {{-- Ringkasan --}}
-<div class="mt-5 rounded-2xl p-5 text-white shadow-lg shadow-slate-200 {{ $total > 0 ? 'bg-theme' : 'bg-emerald-600' }}">
+<div class="mt-3rounded-2xl p-5 text-white shadow-lg shadow-slate-200 {{ $total > 0 ? 'bg-theme' : 'bg-emerald-600' }}">
     @if($total > 0)
         <p class="text-sm opacity-90">Total tagihan belum dibayar</p>
         <p class="text-3xl font-bold mt-1">{{ $rp($total) }}</p>
@@ -51,9 +70,6 @@
         <p class="text-sm opacity-90">Status tagihan</p>
         <p class="text-2xl font-bold mt-1">Semua sudah lunas ✓</p>
         <p class="text-xs opacity-90 mt-1">Terima kasih sudah membayar tepat waktu.</p>
-    @endif
-    @if($isolated)
-        <p class="mt-3 text-xs bg-white/20 rounded-lg px-3 py-2">Layanan internet sedang <b>terisolir</b>. Lunasi tagihan agar layanan aktif kembali.</p>
     @endif
 </div>
 
@@ -75,7 +91,10 @@
             <span class="px-2 py-0.5 rounded-md font-semibold {{ $late ? 'bg-rose-50 text-rose-700' : 'bg-amber-50 text-amber-700' }}">
                 {{ $late ? 'Lewat jatuh tempo' : 'Jatuh tempo' }} {{ $due->locale('id')->translatedFormat('d M Y') }}
             </span>
-            <button type="button" @click="open = !open" class="font-semibold text-theme" x-text="open ? 'Tutup rincian' : 'Rincian'"></button>
+            <span class="flex items-center gap-3">
+                <a href="{{ route('portal.invoice', $inv->id) }}" class="font-semibold text-slate-500 hover:text-theme">Cetak</a>
+                <button type="button" @click="open = !open" class="font-semibold text-theme" x-text="open ? 'Tutup rincian' : 'Rincian'"></button>
+            </span>
         </div>
         <div x-show="open" x-cloak class="mt-3 pt-3 border-t border-slate-100 space-y-1 text-sm">
             @foreach($inv->lines() as $line)
@@ -116,6 +135,7 @@
         <div class="text-right">
             <p class="text-sm font-semibold text-slate-700 whitespace-nowrap">{{ $rp($inv->amount) }}</p>
             <span class="text-[11px] font-semibold text-emerald-700">LUNAS</span>
+            <a href="{{ route('portal.invoice', $inv->id) }}" class="ml-2 text-[11px] font-semibold text-theme hover:underline">Bukti</a>
         </div>
     </div>
     @empty

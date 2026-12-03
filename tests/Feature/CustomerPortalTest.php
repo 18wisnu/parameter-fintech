@@ -163,4 +163,28 @@ class CustomerPortalTest extends TestCase
 
         $this->assertStringContainsString($customer->fresh()->portalUrl(), \App\Models\NotificationLog::where('event', 'invoice_created')->value('message'));
     }
+
+    public function test_customer_prints_own_invoices_and_sees_service_status(): void
+    {
+        $customer = $this->customer(['status' => 'isolated']);
+        $other = $this->customer(['name' => 'Siti', 'phone' => '0899']);
+        $unpaid = Invoice::create(['business_id' => $this->business->id, 'customer_id' => $customer->id, 'invoice_number' => 'INV-NOW', 'period_date' => now()->startOfMonth(), 'amount' => 150000, 'status' => 'unpaid']);
+        $paid = Invoice::create(['business_id' => $this->business->id, 'customer_id' => $customer->id, 'invoice_number' => 'INV-OLD', 'period_date' => now()->subMonth()->startOfMonth(), 'amount' => 150000, 'status' => 'paid']);
+        $foreign = Invoice::create(['business_id' => $this->business->id, 'customer_id' => $other->id, 'invoice_number' => 'INV-SITI', 'period_date' => now()->startOfMonth(), 'amount' => 99000, 'status' => 'unpaid']);
+
+        // Belum masuk: kembali ke login
+        $this->get(route('portal.invoice', $unpaid->id))->assertRedirect(route('portal.index'));
+
+        $this->get(route('portal.link', $customer->portalToken()));
+        $this->get(route('portal.index'))->assertSee('Status layanan')->assertSee('Terisolir')
+            ->assertSee(route('portal.invoice', $unpaid->id))->assertSee(route('portal.invoice', $paid->id));
+
+        $this->get(route('portal.invoice', $unpaid->id))->assertOk()->assertSee('INV-NOW')->assertSee('BELUM BAYAR')
+            ->assertDontSee(route('invoices.print', $unpaid->id));
+        $this->get(route('portal.invoice', $paid->id))->assertOk()->assertSee('INV-OLD')->assertSee('LUNAS');
+        $this->get(route('portal.invoice', $foreign->id))->assertNotFound();
+
+        $customer->forceFill(['status' => 'active', 'is_isolated' => false])->save();
+        $this->get(route('portal.index'))->assertSee('Aktif')->assertDontSee('Terisolir');
+    }
 }
