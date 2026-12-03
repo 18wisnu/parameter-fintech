@@ -8,6 +8,7 @@ use App\Models\Customer;
 use App\Models\NotificationLog;
 use App\Models\User;
 use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
@@ -151,7 +152,42 @@ class Notifier
             'subjects' => [],
             'payment_info' => '',
             'due_day' => 10,
+            // Jeda acak antar pesan WhatsApp (detik) supaya nomor tidak dianggap spam
+            'wa_delay_min' => 10,
+            'wa_delay_max' => 30,
         ];
+    }
+
+    /** [min, max] detik jeda antar pesan WhatsApp usaha ini. */
+    public function waDelay(): array
+    {
+        $s = $this->settings();
+        $min = max(0, min(300, (int) $s['wa_delay_min']));
+        $max = max($min, min(300, (int) $s['wa_delay_max']));
+
+        return [$min, $max];
+    }
+
+    /**
+     * Jadwal kirim WhatsApp berikutnya untuk usaha ini: pesan diantrekan berurutan dengan jeda acak,
+     * jadi 100 pelanggan tidak menerima pesan pada detik yang sama. Mengembalikan detik penundaan.
+     */
+    private function nextWhatsappSlot(): int
+    {
+        [$min, $max] = $this->waDelay();
+        if ($max === 0) {
+            return 0;
+        }
+
+        $key = "wa-slot:{$this->business->id}";
+
+        return Cache::lock($key . ':lock', 10)->block(10, function () use ($key, $min, $max) {
+            $now = now()->getTimestamp();
+            $at = max($now, (int) Cache::get($key, 0));
+            Cache::put($key, $at + random_int($min, $max), now()->addDay());
+
+            return $at - $now;
+        });
     }
 
     public function settings(): array
@@ -302,7 +338,8 @@ class Notifier
                     continue; // sudah pernah dikirim (pengingat harian dsb.)
                 }
 
-                DB::afterCommit(fn () => SendNotification::dispatch($log->id));
+                $delay = $channel === 'whatsapp' ? $this->nextWhatsappSlot() : 0;
+                DB::afterCommit(fn () => SendNotification::dispatch($log->id)->delay($delay ? now()->addSeconds($delay) : null));
                 $count++;
             }
         }

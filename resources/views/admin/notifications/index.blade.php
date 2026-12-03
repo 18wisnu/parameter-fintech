@@ -143,6 +143,21 @@
             <input type="number" name="due_day" min="1" max="28" value="{{ $settings['due_day'] }}" class="w-16 ml-1 px-2 py-1 rounded-lg border-slate-200 text-sm"> tiap bulan</label>
     </div>
 
+    {{-- Jeda WhatsApp --}}
+    <div class="mb-4 rounded-xl bg-slate-50 p-4" x-data="{ min: {{ (int) $settings['wa_delay_min'] }}, max: {{ (int) $settings['wa_delay_max'] }} }">
+        <div class="flex flex-wrap items-center gap-2 text-sm text-slate-700">
+            <span class="font-semibold">Jeda antar pesan WhatsApp:</span>
+            <input type="number" name="wa_delay_min" x-model.number="min" min="0" max="300" class="w-20 px-2 py-1 rounded-lg border-slate-200 text-sm">
+            <span>sampai</span>
+            <input type="number" name="wa_delay_max" x-model.number="max" min="0" max="300" class="w-20 px-2 py-1 rounded-lg border-slate-200 text-sm">
+            <span>detik (acak)</span>
+        </div>
+        <p class="text-xs text-slate-500 mt-1.5">Pesan otomatis ke pelanggan dikirim satu per satu dengan jeda acak supaya nomor WhatsApp tidak dianggap spam / diblokir.
+            <span x-show="max > 0">Perkiraan: 100 pesan selesai dalam ±<b x-text="Math.max(1, Math.round(100 * (min + max) / 2 / 60))"></b> menit.</span>
+            <span x-show="max === 0" class="text-amber-700">Tanpa jeda: tidak disarankan untuk gateway tidak resmi.</span>
+            Telegram & email tidak dijeda.</p>
+    </div>
+
     <div class="divide-y divide-slate-100">
         @foreach($events as $key => $ev)
         <div class="py-3 flex flex-wrap items-center justify-between gap-3">

@@ -166,7 +166,11 @@ class NotificationSettingsController extends Controller
     public function updateEvents(Request $request)
     {
         $business = $this->business();
-        $request->validate(['due_day' => 'nullable|integer|min:1|max:28']);
+        $request->validate([
+            'due_day' => 'nullable|integer|min:1|max:28',
+            'wa_delay_min' => 'nullable|integer|min:0|max:300',
+            'wa_delay_max' => 'nullable|integer|min:0|max:300|gte:wa_delay_min',
+        ], ['wa_delay_max.gte' => 'Jeda maksimal harus sama atau lebih besar dari jeda minimal.']);
 
         $events = [];
         foreach (array_keys(Notifier::EVENTS) as $event) {
@@ -175,7 +179,12 @@ class NotificationSettingsController extends Controller
             }
         }
 
-        $this->saveSettings($business, ['events' => $events, 'due_day' => (int) ($request->due_day ?: 10)]);
+        $this->saveSettings($business, [
+            'events' => $events,
+            'due_day' => (int) ($request->due_day ?: 10),
+            'wa_delay_min' => (int) ($request->wa_delay_min ?? 10),
+            'wa_delay_max' => (int) ($request->wa_delay_max ?? 30),
+        ]);
 
         return back()->with('success', 'Pengaturan notifikasi disimpan.');
     }

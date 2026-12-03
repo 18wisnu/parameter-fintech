@@ -230,6 +230,40 @@ class NotificationTest extends TestCase
         $this->assertStringContainsString('you are not loggin', (string) NotificationLog::latest('id')->value('error'));
     }
 
+    public function test_whatsapp_messages_are_spaced_by_configured_delay(): void
+    {
+        $this->fonnte();
+        $this->actingAs($this->owner)->put(route('admin.notifications.events'), ['wa_delay_min' => 20, 'wa_delay_max' => 5])
+            ->assertSessionHasErrors('wa_delay_max');
+        $this->actingAs($this->owner)->put(route('admin.notifications.events'), [
+            'events' => ['invoice_created' => ['whatsapp' => 1]], 'wa_delay_min' => 20, 'wa_delay_max' => 20,
+        ])->assertSessionHas('success');
+        $this->business->refresh();
+        $this->assertSame([20, 20], Notifier::for($this->business)->waDelay());
+        $this->actingAs($this->owner)->get(route('admin.notifications.index'))->assertSee('Jeda antar pesan WhatsApp');
+
+        \Illuminate\Support\Facades\Queue::fake();
+        \Illuminate\Support\Carbon::setTestNow('2026-12-04 08:00:00');
+        foreach (['0811000001', '0811000002', '0811000003'] as $i => $phone) {
+            (new InvoiceGenerator($this->business))->createFor($this->customer(['name' => "P{$i}", 'phone' => $phone]), now());
+        }
+
+        $delays = collect(\Illuminate\Support\Facades\Queue::pushed(\App\Jobs\SendNotification::class))
+            ->map(fn ($job) => $job->delay ? now()->diffInSeconds($job->delay) : 0)->values()->all();
+        $this->assertSame([0, 20, 40], array_map('intval', $delays));
+
+        // Usaha lain punya antrean sendiri: tidak ikut menunggu
+        $otherOwner = User::factory()->create();
+        $other = Business::registerFor($otherOwner, 'Net Lain');
+        $other->forceFill(['notification_channels' => ['whatsapp' => ['provider' => 'fonnte', 'token' => 't']]])->save();
+        $c = new Customer(['name' => 'X', 'type' => 'pppoe', 'package_fee' => 1, 'status' => 'active', 'phone' => '0811000009']);
+        $c->business_id = $other->id;
+        $c->save();
+        (new InvoiceGenerator($other))->createFor($c, now());
+        $this->assertNull(collect(\Illuminate\Support\Facades\Queue::pushed(\App\Jobs\SendNotification::class))->last()->delay);
+        \Illuminate\Support\Carbon::setTestNow();
+    }
+
     public function test_go_whatsapp_without_auth_is_allowed(): void
     {
         $this->actingAs($this->owner)->put(route('admin.notifications.channel', 'whatsapp'), [

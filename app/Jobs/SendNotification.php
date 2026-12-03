@@ -33,10 +33,6 @@ class SendNotification implements ShouldQueue
         } catch (\Throwable $e) {
             $log->update(['status' => 'failed', 'error' => mb_substr($e->getMessage(), 0, 1000)]);
         }
-
-        // Jeda antar pesan WhatsApp gateway supaya nomor tidak dianggap spam
-        if ($log->channel === 'whatsapp' && !app()->runningUnitTests()) {
-            sleep(2);
-        }
+        // Jeda antar pesan WhatsApp diatur saat masuk antrean (Notifier::nextWhatsappSlot), per usaha
     }
 }

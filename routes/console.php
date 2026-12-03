@@ -29,6 +29,7 @@ if (config('mixradius.auto_sync')) {
 // Notifikasi pagi: pengingat jatuh tempo, daftar tagihan kolektor, pengingat langganan NetBill
 \Illuminate\Support\Facades\Schedule::command('notifications:daily')->dailyAt('08:00')->timezone('Asia/Jakarta')->withoutOverlapping();
 
-// Kirim antrean notifikasi (WhatsApp/Telegram/Email) tiap menit tanpa worker terpisah
-\Illuminate\Support\Facades\Schedule::command('queue:work --stop-when-empty --max-time=50 --tries=1')
+// Kirim antrean notifikasi (WhatsApp/Telegram/Email) tanpa worker terpisah: tiap menit worker hidup ±55 detik
+// dan mengecek antrean tiap detik, jadi pesan WhatsApp yang dijadwalkan dengan jeda terkirim tepat waktu
+\Illuminate\Support\Facades\Schedule::command('queue:work --max-time=55 --sleep=1 --tries=1')
     ->everyMinute()->withoutOverlapping(5)->runInBackground();
