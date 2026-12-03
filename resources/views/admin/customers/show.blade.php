@@ -46,7 +46,24 @@
                 </dd>
             </div>
             <div><dt class="text-xs text-slate-400">Email</dt><dd class="text-slate-700 break-all">{{ $customer->email ?: '—' }}</dd></div>
-            @php $tgLink = $customer->business ? \App\Services\Notify\Notifier::for($customer->business)->telegramLink('c', $customer->id) : null; @endphp
+            @if(!$customer->isOutlet())
+            @php $portalUrl = $customer->portalUrl(); @endphp
+            <div x-data="{ copied: false }">
+                <dt class="text-xs text-slate-400">Portal Pelanggan</dt>
+                <dd class="text-slate-700 text-xs">
+                    <span class="text-slate-500">Tautan pribadi untuk cek tagihan tanpa kode.</span>
+                    <div class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
+                        <button type="button" @click="navigator.clipboard.writeText(@js($portalUrl)); copied = true" class="text-sky-700 font-semibold hover:underline" x-text="copied ? 'Tautan disalin' : 'Salin tautan'"></button>
+                        @if($wa)<a href="https://wa.me/{{ $wa }}?text={{ rawurlencode('Cek tagihan & cara bayar internet ' . ($customer->business->name ?? '') . ' di: ' . $portalUrl) }}" target="_blank" rel="noopener" class="text-emerald-600 font-semibold hover:underline">Kirim via WA</a>@endif
+                        <form action="{{ route('customers.portal.reset', $customer) }}" method="POST" onsubmit="return confirm('Buat tautan baru? Tautan lama tidak bisa dipakai lagi.')">
+                            @csrf
+                            <button class="text-slate-400 hover:text-rose-600 font-semibold">Buat tautan baru</button>
+                        </form>
+                    </div>
+                </dd>
+            </div>
+            @endif
+            @php $tgLink = $customer->business ?\App\Services\Notify\Notifier::for($customer->business)->telegramLink('c', $customer->id) : null; @endphp
             @if($tgLink)
             <div x-data="{ copied: false }">
                 <dt class="text-xs text-slate-400">Telegram</dt>

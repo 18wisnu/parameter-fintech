@@ -197,6 +197,17 @@ Route::get('/', function () {
 });
 
 Route::post('/telegram/webhook/{business}', \App\Http\Controllers\TelegramWebhookController::class)->name('telegram.webhook');
+
+// Portal Pelanggan (tanpa akun): tautan pribadi atau nomor HP + kode OTP
+Route::controller(\App\Http\Controllers\PortalController::class)->group(function () {
+    Route::get('/portal', 'index')->name('portal.index');
+    Route::get('/p/{token}', 'link')->middleware('throttle:30,1')->name('portal.link');
+    Route::post('/portal/otp', 'sendOtp')->middleware('throttle:10,1')->name('portal.otp');
+    Route::get('/portal/verify', 'verifyForm')->name('portal.verify');
+    Route::post('/portal/verify', 'verify')->middleware('throttle:20,1')->name('portal.verify.submit');
+    Route::post('/portal/switch/{customer}', 'switch')->whereNumber('customer')->name('portal.switch');
+    Route::post('/portal/logout', 'logout')->name('portal.logout');
+});
 Route::get('/auth/google', [SocialiteController::class, 'redirect'])->name('auth.google');
 Route::get('/auth/google/callback', [SocialiteController::class, 'callback']);
 
@@ -350,6 +361,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     // --- PELANGGAN (Customers) ---
     Route::get('customers/export', [CustomerController::class, 'export'])->name('customers.export');
     Route::post('customers/import', [CustomerController::class, 'import'])->name('customers.import');
+    Route::post('/customers/{customer}/portal-token', [CustomerController::class, 'resetPortalToken'])->name('customers.portal.reset');
     Route::resource('customers', CustomerController::class);
     Route::get('outlets', [\App\Http\Controllers\Admin\OutletController::class, 'index'])->name('outlets.index');
 

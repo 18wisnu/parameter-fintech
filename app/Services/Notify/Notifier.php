@@ -24,26 +24,26 @@ class Notifier
      * vars: placeholder yang bisa dipakai di teks pesan.
      * Format WhatsApp: *tebal*, _miring_ (di Telegram ikut ditebalkan, di email tanda bintang dibuang).
      */
-    public const CUSTOMER_VARS = ['nama', 'id_pelanggan', 'paket', 'alamat', 'telepon', 'usaha', 'info_bayar'];
+    public const CUSTOMER_VARS = ['nama', 'id_pelanggan', 'paket', 'alamat', 'telepon', 'usaha', 'info_bayar', 'link_portal'];
 
     public const EVENTS = [
         'invoice_created' => [
             'audience' => 'customer', 'label' => 'Tagihan baru terbit', 'group' => 'Pelanggan',
             'subject' => 'Tagihan internet {periode} — {no_tagihan}',
             'vars' => ['periode', 'no_tagihan', 'jumlah', 'jatuh_tempo'],
-            'template' => "*INFORMASI TAGIHAN INTERNET*\n\nPelanggan Yth.\nBapak/Ibu *{nama}*\nID Pelanggan: {id_pelanggan}\n\nTagihan internet Anda untuk periode *{periode}* sudah terbit dengan rincian:\nNo. Tagihan : {no_tagihan}\nPaket : {paket}\nTotal Tagihan : *{jumlah}*\nJatuh Tempo : {jatuh_tempo}\n\nPembayaran dapat dilakukan melalui:\n{info_bayar}\n\nMohon lakukan pembayaran sebelum jatuh tempo agar layanan internet tidak terisolir otomatis.\n\nTerima kasih atas kepercayaan Anda.\n*{usaha}*\n\n_Pesan ini dikirim otomatis oleh sistem._",
+            'template' => "*INFORMASI TAGIHAN INTERNET*\n\nPelanggan Yth.\nBapak/Ibu *{nama}*\nID Pelanggan: {id_pelanggan}\n\nTagihan internet Anda untuk periode *{periode}* sudah terbit dengan rincian:\nNo. Tagihan : {no_tagihan}\nPaket : {paket}\nTotal Tagihan : *{jumlah}*\nJatuh Tempo : {jatuh_tempo}\n\nPembayaran dapat dilakukan melalui:\n{info_bayar}\n\nMohon lakukan pembayaran sebelum jatuh tempo agar layanan internet tidak terisolir otomatis.\n\nLihat tagihan & cara bayar:\n{link_portal}\n\nTerima kasih atas kepercayaan Anda.\n*{usaha}*\n\n_Pesan ini dikirim otomatis oleh sistem._",
         ],
         'due_reminder' => [
             'audience' => 'customer', 'label' => 'Pengingat jatuh tempo (H-3, H-1, hari H)', 'group' => 'Pelanggan',
             'subject' => 'Pengingat tagihan internet {periode}',
             'vars' => ['periode', 'no_tagihan', 'jumlah', 'jatuh_tempo', 'sisa_hari'],
-            'template' => "*PENGINGAT TAGIHAN INTERNET*\n\nPelanggan Yth.\nBapak/Ibu *{nama}*\nID Pelanggan: {id_pelanggan}\n\nKami informasikan bahwa tagihan internet Anda periode *{periode}* akan jatuh tempo *{sisa_hari}* ({jatuh_tempo}).\nNo. Tagihan : {no_tagihan}\nPaket : {paket}\nTotal Tagihan : *{jumlah}*\n\nPembayaran dapat dilakukan melalui:\n{info_bayar}\n\nAbaikan pesan ini apabila Anda sudah melakukan pembayaran.\n\nTerima kasih.\n*{usaha}*\n\n_Pesan ini dikirim otomatis oleh sistem._",
+            'template' => "*PENGINGAT TAGIHAN INTERNET*\n\nPelanggan Yth.\nBapak/Ibu *{nama}*\nID Pelanggan: {id_pelanggan}\n\nKami informasikan bahwa tagihan internet Anda periode *{periode}* akan jatuh tempo *{sisa_hari}* ({jatuh_tempo}).\nNo. Tagihan : {no_tagihan}\nPaket : {paket}\nTotal Tagihan : *{jumlah}*\n\nPembayaran dapat dilakukan melalui:\n{info_bayar}\n\nLihat tagihan & cara bayar:\n{link_portal}\n\nAbaikan pesan ini apabila Anda sudah melakukan pembayaran.\n\nTerima kasih.\n*{usaha}*\n\n_Pesan ini dikirim otomatis oleh sistem._",
         ],
         'payment_received' => [
             'audience' => 'customer', 'label' => 'Pembayaran diterima (lunas)', 'group' => 'Pelanggan',
             'subject' => 'Pembayaran diterima — {no_tagihan}',
             'vars' => ['periode', 'no_tagihan', 'jumlah', 'tanggal'],
-            'template' => "*PEMBAYARAN DITERIMA*\n\nPelanggan Yth.\nBapak/Ibu *{nama}*\nID Pelanggan: {id_pelanggan}\n\nTerima kasih, pembayaran tagihan internet Anda telah kami terima dengan rincian:\nNo. Tagihan : {no_tagihan}\nPeriode : {periode}\nPaket : {paket}\nJumlah Bayar : *{jumlah}*\nTanggal Bayar : {tanggal}\nStatus : *LUNAS*\n\nSimpan pesan ini sebagai bukti pembayaran.\n\nTerima kasih.\n*{usaha}*\n\n_Pesan ini dikirim otomatis oleh sistem._",
+            'template' => "*PEMBAYARAN DITERIMA*\n\nPelanggan Yth.\nBapak/Ibu *{nama}*\nID Pelanggan: {id_pelanggan}\n\nTerima kasih, pembayaran tagihan internet Anda telah kami terima dengan rincian:\nNo. Tagihan : {no_tagihan}\nPeriode : {periode}\nPaket : {paket}\nJumlah Bayar : *{jumlah}*\nTanggal Bayar : {tanggal}\nStatus : *LUNAS*\n\nSimpan pesan ini sebagai bukti pembayaran.\nRiwayat pembayaran: {link_portal}\n\nTerima kasih.\n*{usaha}*\n\n_Pesan ini dikirim otomatis oleh sistem._",
         ],
         'staff_payment' => [
             'audience' => ['owner', 'admin'], 'label' => 'Pembayaran masuk', 'group' => 'Pegawai',
@@ -91,7 +91,7 @@ class Notifier
 
     /** Contoh nilai untuk pratinjau di halaman Template Pesan. */
     public const SAMPLE = [
-        'nama' => 'Budi Santoso', 'id_pelanggan' => 'PLG-0012', 'paket' => 'Home 20 Mbps', 'alamat' => 'Jl. Melati No. 5 RT 02/03',
+        'nama' => 'Budi Santoso', 'id_pelanggan' => 'PLG-0012', 'link_portal' => 'https://fintech.itturbo.my.id/p/Xy7…', 'paket' => 'Home 20 Mbps', 'alamat' => 'Jl. Melati No. 5 RT 02/03',
         'telepon' => '081234567890', 'periode' => 'Desember 2026', 'no_tagihan' => 'INV-202612-0012', 'jumlah' => 'Rp 150.000',
         'jatuh_tempo' => '10 Desember 2026', 'sisa_hari' => 'besok', 'tanggal' => '03 Desember 2026', 'petugas' => 'Andi',
         'keterangan' => 'Bayar tunai', 'layanan' => 'PPPoE', 'judul' => 'Internet mati sejak pagi', 'jumlah_tagihan' => '3',
@@ -206,6 +206,7 @@ class Notifier
             'alamat' => $customer->address ?: '-',
             'telepon' => $customer->phone ?: '-',
             'info_bayar' => $this->paymentInfo(),
+            'link_portal' => $customer->portalUrl(),
         ];
     }
 

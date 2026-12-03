@@ -219,6 +219,14 @@ class CustomerController extends Controller
         return redirect()->route('customers.show', $customer)->with('success', 'Data pelanggan berhasil diperbarui.');
     }
 
+    /** Cabut tautan Portal Pelanggan lama (mis. tersebar ke orang lain) dengan membuat yang baru. */
+    public function resetPortalToken(Customer $customer)
+    {
+        $customer->regeneratePortalToken();
+
+        return back()->with('success', 'Tautan portal baru dibuat. Tautan lama sudah tidak berlaku.');
+    }
+
     public function destroy(Customer $customer)
     {
         $wasOutlet = $customer->isOutlet();
