@@ -148,15 +148,11 @@ class NotificationSettingsController extends Controller
             : back()->with('error', 'Pesan uji gagal: ' . $log->error);
     }
 
-    /** Event aktif per kanal + teks pesan (pemilik & admin). */
+    /** Event aktif per kanal + tanggal jatuh tempo bawaan (pemilik & admin). Teks pesan diatur di halaman Template Pesan. */
     public function updateEvents(Request $request)
     {
         $business = $this->business();
-        $request->validate([
-            'templates' => 'array',
-            'templates.*' => 'nullable|string|max:2000',
-            'due_day' => 'nullable|integer|min:1|max:28',
-        ]);
+        $request->validate(['due_day' => 'nullable|integer|min:1|max:28']);
 
         $events = [];
         foreach (array_keys(Notifier::EVENTS) as $event) {
@@ -165,20 +161,74 @@ class NotificationSettingsController extends Controller
             }
         }
 
-        // Teks yang sama dengan bawaan tidak disimpan, supaya ikut pembaruan teks bawaan
-        $templates = collect($request->input('templates', []))
-            ->only(array_keys(Notifier::EVENTS))
-            ->map(fn ($t) => str_replace("\r\n", "\n", trim((string) $t)))
-            ->filter(fn ($t, $event) => $t !== '' && $t !== Notifier::EVENTS[$event]['template'])
-            ->all();
-
-        $business->forceFill(['notification_settings' => [
-            'events' => $events,
-            'templates' => $templates,
-            'due_day' => (int) ($request->due_day ?: 10),
-        ]])->save();
+        $this->saveSettings($business, ['events' => $events, 'due_day' => (int) ($request->due_day ?: 10)]);
 
         return back()->with('success', 'Pengaturan notifikasi disimpan.');
+    }
+
+    // ---------------- Template Pesan ----------------
+
+    public function templates()
+    {
+        $business = $this->business();
+        $notifier = Notifier::for($business);
+
+        return view('admin.notifications.templates', [
+            'business' => $business,
+            'notifier' => $notifier,
+            'events' => Notifier::EVENTS,
+            'settings' => $notifier->settings(),
+            'sample' => Notifier::SAMPLE + ['usaha' => $business->name, 'info_bayar' => $notifier->paymentInfo()],
+        ]);
+    }
+
+    /** Simpan (atau kembalikan ke bawaan) teks & subjek satu template. */
+    public function updateTemplate(Request $request, string $event)
+    {
+        abort_unless(isset(Notifier::EVENTS[$event]), 404);
+        $business = $this->business();
+        $data = $request->validate([
+            'template' => 'nullable|string|max:3000',
+            'subject' => 'nullable|string|max:200',
+        ]);
+
+        $settings = (array) ($business->notification_settings ?? []);
+        $templates = (array) ($settings['templates'] ?? []);
+        $subjects = (array) ($settings['subjects'] ?? []);
+        unset($templates[$event], $subjects[$event]);
+
+        if (!$request->boolean('reset')) {
+            // Teks yang sama dengan bawaan tidak disimpan, supaya ikut pembaruan teks bawaan
+            $text = str_replace("\r\n", "\n", trim((string) ($data['template'] ?? '')));
+            $subject = trim((string) ($data['subject'] ?? ''));
+            if ($text !== '' && $text !== Notifier::EVENTS[$event]['template']) {
+                $templates[$event] = $text;
+            }
+            if ($subject !== '' && $subject !== Notifier::EVENTS[$event]['subject']) {
+                $subjects[$event] = $subject;
+            }
+        }
+
+        $this->saveSettings($business, ['templates' => $templates, 'subjects' => $subjects]);
+        $label = Notifier::EVENTS[$event]['label'];
+
+        return redirect()->to(route('admin.notifications.templates') . '#' . $event)
+            ->with('success', $request->boolean('reset') ? "Template \"{$label}\" dikembalikan ke bawaan." : "Template \"{$label}\" disimpan.");
+    }
+
+    /** Cara pembayaran untuk placeholder {info_bayar}. */
+    public function updatePaymentInfo(Request $request)
+    {
+        $data = $request->validate(['payment_info' => 'nullable|string|max:1000']);
+        $this->saveSettings($this->business(), ['payment_info' => str_replace("\r\n", "\n", trim((string) ($data['payment_info'] ?? '')))]);
+
+        return back()->with('success', 'Info pembayaran disimpan.');
+    }
+
+    /** Gabungkan sebagian pengaturan tanpa menghapus bagian lain. */
+    private function saveSettings(Business $business, array $changes): void
+    {
+        $business->forceFill(['notification_settings' => array_replace((array) ($business->notification_settings ?? []), $changes)])->save();
     }
 
     /** Pegawai memutus Telegram-nya sendiri di usaha aktif. */

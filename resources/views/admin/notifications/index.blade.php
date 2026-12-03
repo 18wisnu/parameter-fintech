@@ -121,8 +121,8 @@
     @csrf @method('PUT')
     <div class="flex flex-wrap items-end justify-between gap-3 mb-4">
         <div>
-            <h3 class="font-bold text-slate-800">Kapan dikirim & isi pesan</h3>
-            <p class="text-xs text-slate-500">Centang kanal per kejadian. Kanal yang belum diatur dilewati. Placeholder dalam kurung kurawal diganti otomatis.</p>
+            <h3 class="font-bold text-slate-800">Kapan dikirim</h3>
+            <p class="text-xs text-slate-500">Centang kanal per kejadian. Kanal yang belum diatur dilewati. Isi pesan diatur di <a href="{{ route('admin.notifications.templates') }}" class="font-semibold text-sky-700 hover:underline">Template Pesan</a>.</p>
         </div>
         <label class="text-xs text-slate-600">Jatuh tempo pelanggan tanpa masa aktif server: tanggal
             <input type="number" name="due_day" min="1" max="28" value="{{ $settings['due_day'] }}" class="w-16 ml-1 px-2 py-1 rounded-lg border-slate-200 text-sm"> tiap bulan</label>
@@ -130,7 +130,7 @@
 
     <div class="divide-y divide-slate-100">
         @foreach($events as $key => $ev)
-        <div class="py-4 grid grid-cols-1 lg:grid-cols-3 gap-3" x-data="{ open: false }">
+        <div class="py-3 flex flex-wrap items-center justify-between gap-3">
             <div>
                 <p class="text-sm font-semibold text-slate-800">{{ $ev['label'] }}</p>
                 <p class="text-xs text-slate-500">Untuk: {{ $ev['audience'] === 'customer' ? 'pelanggan' : collect($ev['audience'])->map(fn ($r) => ['owner' => 'pemilik', 'admin' => 'admin', 'teknisi' => 'teknisi', 'kolektor' => 'kolektor'][$r])->implode(', ') }}</p>
@@ -142,12 +142,8 @@
                     </label>
                     @endforeach
                 </div>
-                <button type="button" @click="open = !open" class="mt-2 text-xs font-semibold text-sky-700" x-text="open ? 'Tutup teks pesan' : 'Ubah teks pesan'"></button>
             </div>
-            <div class="lg:col-span-2" x-show="open" x-cloak>
-                <textarea name="templates[{{ $key }}]" rows="6" class="{{ $input }} font-mono text-xs">{{ $notifier->template($key) }}</textarea>
-                <p class="text-[11px] text-slate-400 mt-1">Bisa dipakai: @foreach($ev['vars'] as $v)<code class="mr-1">{{ '{' . $v . '}' }}</code>@endforeach · kosongkan untuk kembali ke teks bawaan.</p>
-            </div>
+            <a href="{{ route('admin.notifications.templates') }}#{{ $key }}" class="text-xs font-semibold text-sky-700 hover:underline">Ubah teks pesan →</a>
         </div>
         @endforeach
     </div>

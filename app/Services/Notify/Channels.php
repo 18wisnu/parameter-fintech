@@ -125,7 +125,24 @@ class Channels
 
     private function telegram(string $chatId, string $message): void
     {
-        $this->telegramApi('sendMessage', ['chat_id' => $chatId, 'text' => $message, 'disable_web_page_preview' => true]);
+        $this->telegramApi('sendMessage', ['chat_id' => $chatId, 'text' => self::toTelegramHtml($message), 'parse_mode' => 'HTML', 'disable_web_page_preview' => true]);
+    }
+
+    /** Format WhatsApp (*tebal*, _miring_) → HTML Telegram. Teks lain di-escape supaya aman. */
+    public static function toTelegramHtml(string $message): string
+    {
+        $html = htmlspecialchars($message, ENT_NOQUOTES);
+        $html = preg_replace('/(?<![\w*])\*([^*\n]+?)\*(?![\w*])/u', '<b>$1</b>', $html);
+
+        return preg_replace('/(?<![\w_])_([^_\n]+?)_(?![\w_])/u', '<i>$1</i>', $html);
+    }
+
+    /** Buang tanda format WhatsApp untuk email teks biasa. */
+    public static function stripFormatting(string $message): string
+    {
+        $plain = preg_replace('/(?<![\w*])\*([^*\n]+?)\*(?![\w*])/u', '$1', $message);
+
+        return preg_replace('/(?<![\w_])_([^_\n]+?)_(?![\w_])/u', '$1', $plain);
     }
 
     /** Cek token bot & pasang webhook supaya tombol "Hubungkan Telegram" bekerja. Mengembalikan username bot. */
@@ -152,7 +169,7 @@ class Channels
                 'username' => $c['username'] ?? null,
                 'password' => $c['password'] ?? null,
                 'timeout' => 20,
-            ])->raw($message, function ($m) use ($c, $to, $subject) {
+            ])->raw(self::stripFormatting($message), function ($m) use ($c, $to, $subject) {
                 $m->to($to)->subject($subject)->from($c['from_address'], $c['from_name'] ?? $this->business->name);
             });
         } catch (\Throwable $e) {

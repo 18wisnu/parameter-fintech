@@ -328,6 +328,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
     // --- NOTIFIKASI (WhatsApp / Telegram / Email); kredensial kanal dicek khusus pemilik di controller ---
     Route::get('/settings/notifications', [\App\Http\Controllers\Admin\NotificationSettingsController::class, 'index'])->name('admin.notifications.index');
+    Route::get('/settings/message-templates', [\App\Http\Controllers\Admin\NotificationSettingsController::class, 'templates'])->name('admin.notifications.templates');
+    Route::put('/settings/message-templates/payment-info', [\App\Http\Controllers\Admin\NotificationSettingsController::class, 'updatePaymentInfo'])->name('admin.notifications.payment_info');
+    Route::put('/settings/message-templates/{event}', [\App\Http\Controllers\Admin\NotificationSettingsController::class, 'updateTemplate'])->name('admin.notifications.template');
     Route::put('/settings/notifications/events', [\App\Http\Controllers\Admin\NotificationSettingsController::class, 'updateEvents'])->name('admin.notifications.events');
     Route::put('/settings/notifications/channels/{channel}', [\App\Http\Controllers\Admin\NotificationSettingsController::class, 'updateChannel'])->name('admin.notifications.channel');
     Route::post('/settings/notifications/test/{channel}', [\App\Http\Controllers\Admin\NotificationSettingsController::class, 'test'])->name('admin.notifications.test');
