@@ -185,6 +185,66 @@ class NotificationTest extends TestCase
         $this->actingAs($this->owner)->get(route('admin.notifications.index'))->assertOk()->assertDontSee('key-9');
     }
 
+    public function test_banner_image_is_uploaded_and_sent_with_caption_falling_back_to_text(): void
+    {
+        \Illuminate\Support\Facades\Storage::fake('public');
+        Http::fake(['wa.contoh.test/send-media' => Http::sequence()
+            ->push(['status' => true, 'msg' => 'ok'])
+            ->push(['status' => false, 'msg' => 'Failed to download media']),
+            'wa.contoh.test/send-message' => Http::response(['status' => true, 'msg' => 'ok'])]);
+        $this->actingAs($this->owner)->put(route('admin.notifications.channel', 'whatsapp'), [
+            'provider' => 'mpwa', 'url' => 'https://wa.contoh.test', 'token' => 'key-9', 'sender' => '081299990000',
+        ])->assertSessionHas('success');
+
+        // Bukan gambar ditolak
+        $this->actingAs($this->owner)->put(route('admin.notifications.template', 'invoice_created'), [
+            'banner' => \Illuminate\Http\UploadedFile::fake()->create('a.pdf', 10, 'application/pdf'),
+        ])->assertSessionHasErrors('banner');
+
+        $this->actingAs($this->owner)->put(route('admin.notifications.template', 'invoice_created'), [
+            'banner' => \Illuminate\Http\UploadedFile::fake()->image('promo.jpg', 800, 400),
+        ])->assertSessionHas('success');
+        $path = $this->business->fresh()->notification_settings['banners']['invoice_created'];
+        \Illuminate\Support\Facades\Storage::disk('public')->assertExists($path);
+        $url = \Illuminate\Support\Facades\Storage::disk('public')->url($path);
+        $this->actingAs($this->owner)->get(route('admin.notifications.templates'))->assertSee(basename($path), false);
+
+        // Tagihan baru → foto + keterangan
+        $this->business->refresh();
+        (new InvoiceGenerator($this->business))->createFor($this->customer(), now());
+        Http::assertSent(fn (HttpRequest $r) => $r->url() === 'https://wa.contoh.test/send-media'
+            && $r['media_type'] === 'image' && $r['url'] === $url && $r['number'] === '6281233334444'
+            && str_contains($r['caption'], 'Bapak/Ibu *Budi*'));
+        Http::assertNotSent(fn (HttpRequest $r) => $r->url() === 'https://wa.contoh.test/send-message');
+        $this->assertSame([$url, 'sent', null], array_values(NotificationLog::latest('id')->first()->only(['image', 'status', 'error'])));
+
+        // Gambar gagal → teks tetap terkirim, alasan dicatat
+        (new InvoiceGenerator($this->business))->createFor($this->customer(['name' => 'Siti', 'phone' => '081255556666']), now());
+        Http::assertSent(fn (HttpRequest $r) => $r->url() === 'https://wa.contoh.test/send-message' && $r['number'] === '6281255556666');
+        $log = NotificationLog::latest('id')->first();
+        $this->assertSame('sent', $log->status);
+        $this->assertStringContainsString('Failed to download media', $log->error);
+
+        // Hapus banner → file ikut dibuang
+        $this->actingAs($this->owner)->put(route('admin.notifications.template', 'invoice_created'), ['remove_banner' => 1])->assertSessionHas('success');
+        \Illuminate\Support\Facades\Storage::disk('public')->assertMissing($path);
+        $this->assertNull(Notifier::for($this->business->fresh())->banner('invoice_created'));
+    }
+
+    public function test_telegram_banner_uses_send_photo(): void
+    {
+        \Illuminate\Support\Facades\Storage::fake('public');
+        $this->business->forceFill([
+            'notification_channels' => ['telegram' => ['token' => '123:ABC']],
+            'notification_settings' => ['banners' => ['invoice_created' => 'banners/1/promo.jpg']],
+        ])->save();
+
+        (new \App\Services\Notify\Channels($this->business))->send('telegram', '555', '*Halo* Budi', null, 'https://x.test/storage/banners/1/promo.jpg');
+        Http::assertSent(fn (HttpRequest $r) => str_ends_with($r->url(), '/sendPhoto') && $r['photo'] === 'https://x.test/storage/banners/1/promo.jpg'
+            && $r['caption'] === '<b>Halo</b> Budi' && $r['chat_id'] === '555');
+        Http::assertNotSent(fn (HttpRequest $r) => str_ends_with($r->url(), '/sendMessage'));
+    }
+
     public function test_whatsapp_via_wablas_and_test_box_prefills_own_number(): void
     {
         Http::fake(['jogja.wablas.test/*' => Http::response(['status' => true, 'message' => 'Message is pending'])]);

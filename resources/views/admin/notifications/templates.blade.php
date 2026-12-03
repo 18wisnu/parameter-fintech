@@ -59,9 +59,10 @@
 <div class="space-y-4 mb-6">
     @foreach($items as $key => $ev)
     @php $vars = \App\Services\Notify\Notifier::varsFor($key); @endphp
-    <form id="{{ $key }}" action="{{ route('admin.notifications.template', $key) }}" method="POST"
+    @php $bannerUrl = $notifier->bannerUrl($key); @endphp
+    <form id="{{ $key }}" action="{{ route('admin.notifications.template', $key) }}" method="POST" enctype="multipart/form-data"
           class="bg-white rounded-2xl border border-slate-100 p-5 scroll-mt-20"
-          x-data="tplEditor(@js($notifier->template($key)), @js($ev['template']), @js($notifier->subject($key)), @js($ev['subject']), @js($sample))">
+          x-data="tplEditor(@js($notifier->template($key)), @js($ev['template']), @js($notifier->subject($key)), @js($ev['subject']), @js($sample), @js($bannerUrl))">
         @csrf @method('PUT')
         <div class="flex flex-wrap items-start justify-between gap-2 mb-3">
             <div>
@@ -86,12 +87,27 @@
                             class="px-2 py-0.5 rounded-md bg-sky-50 text-sky-700 text-[11px] font-mono hover:bg-sky-100">{{ '{' . $v . '}' }}</button>
                     @endforeach
                 </div>
+
+                {{-- Banner gambar --}}
+                <div class="mt-4 rounded-xl border border-dashed border-slate-200 p-3">
+                    <label class="{{ $lbl }}">Banner gambar <span class="font-normal text-slate-400">(opsional · JPG/PNG/WebP, maks. 1 MB)</span></label>
+                    <input type="file" name="banner" accept="image/jpeg,image/png,image/webp" x-ref="banner" @change="pickBanner($event)"
+                           class="block w-full text-xs text-slate-600 file:mr-3 file:px-3 file:py-1.5 file:rounded-lg file:border-0 file:bg-sky-50 file:text-sky-700 file:font-semibold">
+                    <template x-if="banner && !removeBanner">
+                        <button type="button" @click="clearBanner()" class="mt-2 text-xs font-semibold text-rose-600 hover:underline">Hapus banner</button>
+                    </template>
+                    <input type="hidden" name="remove_banner" :value="removeBanner ? 1 : 0">
+                    <p class="text-[11px] text-slate-400 mt-1.5">Dikirim sebagai foto dengan isi pesan sebagai keterangan (WhatsApp gateway & Telegram). WhatsApp Cloud API resmi dan email tetap teks saja.</p>
+                </div>
             </div>
 
             <div class="min-w-0">
                 <p class="{{ $lbl }}">Pratinjau</p>
                 <div class="rounded-2xl bg-[#e5ddd5] p-3 sm:p-4">
-                    <div class="max-w-md ml-auto rounded-xl rounded-tr-sm bg-[#dcf8c6] px-3 py-2 shadow-sm text-[13px] text-slate-800 whitespace-pre-wrap break-words" x-html="preview()"></div>
+                    <div class="max-w-md ml-auto rounded-xl rounded-tr-sm bg-[#dcf8c6] shadow-sm overflow-hidden">
+                        <template x-if="banner && !removeBanner"><img :src="banner" alt="Banner" class="block w-full max-h-72 object-cover p-1 rounded-xl"></template>
+                        <div class="px-3 py-2 text-[13px] text-slate-800 whitespace-pre-wrap break-words" x-html="preview()"></div>
+                    </div>
                 </div>
                 <p class="text-[11px] text-slate-400 mt-1">Email — subjek: <span class="text-slate-600" x-text="fill(subject)"></span></p>
             </div>
@@ -110,10 +126,18 @@
 @endforeach
 
 <script>
-function tplEditor(text, def, subject, defSubject, sample) {
+function tplEditor(text, def, subject, defSubject, sample, banner) {
     const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
     return {
-        text, def, subject, defSubject,
+        text, def, subject, defSubject, banner, removeBanner: false,
+        pickBanner(e) {
+            const f = e.target.files[0];
+            if (!f) return;
+            if (f.size > 1024 * 1024) { alert('Ukuran banner maksimal 1 MB.'); e.target.value = ''; return; }
+            this.banner = URL.createObjectURL(f);
+            this.removeBanner = false;
+        },
+        clearBanner() { this.$refs.banner.value = ''; this.removeBanner = true; },
         get changed() { return this.text.trim() !== this.def || this.subject.trim() !== this.defSubject; },
         fill(s) { return String(s).replace(/\{(\w+)\}/g, (m, k) => k in sample ? sample[k] : m); },
         preview() {

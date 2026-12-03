@@ -51,6 +51,10 @@ class PortalController extends Controller
 
     public function index(Request $request)
     {
+        if (self::isLinkPreviewBot($request) && !$request->session()->has('portal')) {
+            return $this->blankForBots();
+        }
+
         $customer = $this->current($request);
         if (!$customer || !$customer->business) {
             $request->session()->forget('portal');
@@ -82,8 +86,30 @@ class PortalController extends Controller
     }
 
     /** Tautan pribadi dari pesan tagihan. */
+    /**
+     * Pengambil pratinjau tautan (gateway WhatsApp, Telegram, Facebook, dsb.), bukan orang.
+     * Mereka diberi halaman kosong: pesan tidak menampilkan logo/judul, dan bot tidak ikut "masuk" ke portal.
+     */
+    public static function isLinkPreviewBot(Request $request): bool
+    {
+        $ua = (string) $request->userAgent();
+
+        return $ua === '' || !str_contains($ua, 'Mozilla')
+            || (bool) preg_match('/bot|crawl|spider|preview|facebookexternalhit|facebot|whatsapp|telegram|slack|discord|skype|embedly|headless|curl|wget|python|axios|node-fetch|undici|go-http-client|okhttp|java\//i', $ua);
+    }
+
+    private function blankForBots(): \Illuminate\Http\Response
+    {
+        return response('<!doctype html><html><head><meta charset="utf-8"><meta name="robots" content="noindex,nofollow"><title></title></head><body></body></html>')
+            ->header('X-Robots-Tag', 'noindex, nofollow');
+    }
+
     public function link(Request $request, string $token)
     {
+        if (self::isLinkPreviewBot($request)) {
+            return $this->blankForBots();
+        }
+
         $customer = strlen($token) === 32 ? $this->customers()->where('portal_token', $token)->first() : null;
         if (!$customer) {
             return redirect()->route('portal.index')->with('error', 'Tautan tidak berlaku. Minta tautan baru ke penyedia internet Anda, atau masuk dengan nomor HP.');
