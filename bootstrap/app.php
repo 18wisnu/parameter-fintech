@@ -12,6 +12,7 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware) {
         $middleware->web(append: [
+            \App\Http\Middleware\ResolveCustomDomain::class,
             \App\Http\Middleware\LogActivity::class,
             \App\Http\Middleware\CheckActiveBusiness::class,
             \App\Http\Middleware\EnsureSubscriptionActive::class,

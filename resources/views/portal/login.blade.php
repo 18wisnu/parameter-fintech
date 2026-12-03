@@ -9,7 +9,8 @@
     <div class="w-14 h-14 mx-auto rounded-2xl bg-theme text-white grid place-items-center shadow-lg shadow-slate-200">
         <svg class="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"></path></svg>
     </div>
-    <h1 class="mt-4 text-2xl font-bold text-slate-800">Portal Pelanggan</h1>
+    @if(app()->bound('portal.business'))<p class="mt-4 text-sm font-semibold text-theme uppercase tracking-wide">{{ app('portal.business')->name }}</p>@endif
+    <h1 class="{{ app()->bound('portal.business') ? 'mt-1' : 'mt-4' }} text-2xl font-bold text-slate-800">Portal Pelanggan</h1>
     <p class="mt-1 text-sm text-slate-500">Cek tagihan internet dan cara pembayarannya.</p>
 </div>
 

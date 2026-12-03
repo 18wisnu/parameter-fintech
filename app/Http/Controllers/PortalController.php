@@ -26,7 +26,9 @@ class PortalController extends Controller
     /** Query pelanggan tanpa filter tenant (pegawai yang login di browser yang sama tidak boleh memengaruhi portal). */
     private function customers()
     {
-        return Customer::withoutGlobalScope('tenant');
+        return Customer::withoutGlobalScope('tenant')
+            // Dibuka lewat domain sendiri usaha: hanya pelanggan usaha itu
+            ->when(app()->bound('portal.business'), fn ($q) => $q->where('customers.business_id', app('portal.business')->id));
     }
 
     private function current(Request $request): ?Customer
