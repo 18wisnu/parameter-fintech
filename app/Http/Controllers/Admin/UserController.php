@@ -35,6 +35,9 @@ class UserController extends Controller
         return (int) $this->currentBusiness()->owner_id === (int) $user->id;
     }
 
+    /** Sama dengan aturan No. HP di halaman Profil. */
+    private const PHONE_RULE = ['nullable', 'string', 'max:32', 'regex:/^[0-9+\-\s()]{8,}$/'];
+
     private function roleRule(): string
     {
         return 'required|in:' . implode(',', User::ASSIGNABLE_ROLES);
@@ -67,9 +70,10 @@ class UserController extends Controller
         $request->validate([
             'name'        => 'required|string|max:255',
             'email'       => 'required|string|email|max:255',
+            'phone'       => self::PHONE_RULE,
             'role'        => $this->roleRule(),
             'base_salary' => 'nullable|numeric|min:0',
-        ]);
+        ], ['phone.regex' => 'Format No. HP tidak valid.']);
 
         $businessId = $this->currentBusiness()->id;
         $pivot = ['role' => $request->role, 'base_salary' => $request->base_salary ?? 0];
@@ -105,6 +109,7 @@ class UserController extends Controller
         $user = User::create([
             'name'                => $request->name,
             'email'               => $request->email,
+            'phone'               => trim((string) $request->phone) ?: null,
             'password'            => Hash::make($request->password),
             'role'                => $request->role,
             'current_business_id' => $businessId,
@@ -126,10 +131,11 @@ class UserController extends Controller
         $request->validate([
             'name'        => 'required|string|max:255',
             'email'       => ['required', 'string', 'email', 'max:255', Rule::unique('users', 'email')->ignore($user->id)],
+            'phone'       => self::PHONE_RULE,
             'role'        => $isOwner ? 'nullable' : $this->roleRule(),
             'base_salary' => 'nullable|numeric|min:0',
             'password'    => 'nullable|string|min:6',
-        ]);
+        ], ['phone.regex' => 'Format No. HP tidak valid.']);
 
         // Akun dipakai di semua tenant. Jika akun juga terdaftar di tenant lain, nama/email/password
         // hanya boleh diganti oleh pemilik akun itu sendiri (supaya tenant lain tidak bisa mengambil alih akun).
@@ -139,6 +145,7 @@ class UserController extends Controller
         if ($canEditAccount) {
             $user->name = $request->name;
             $user->email = $request->email;
+            $user->phone = trim((string) $request->phone) ?: null;
             if ($request->filled('password')) {
                 $user->password = Hash::make($request->password);
             }
@@ -149,7 +156,7 @@ class UserController extends Controller
 
         $message = "Data pegawai '{$user->name}' berhasil diperbarui!";
         if (!$canEditAccount) {
-            $message .= ' (Nama, email & password tidak diubah karena akun ini juga dipakai di unit bisnis lain.)';
+            $message .= ' (Nama, email, No. HP & password tidak diubah karena akun ini juga dipakai di unit bisnis lain.)';
         }
 
         return redirect()->back()->with('success', $message);
