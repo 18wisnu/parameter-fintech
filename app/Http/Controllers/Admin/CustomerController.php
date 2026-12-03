@@ -227,6 +227,24 @@ class CustomerController extends Controller
         return back()->with('success', 'Tautan portal baru dibuat. Tautan lama sudah tidak berlaku.');
     }
 
+    /** Atur / hapus password Portal Pelanggan (login: nomor HP + password). */
+    public function setPortalPassword(Request $request, Customer $customer)
+    {
+        if ($request->boolean('remove')) {
+            $customer->forceFill(['portal_password' => null])->saveQuietly();
+
+            return back()->with('success', 'Password portal dihapus.');
+        }
+
+        $data = $request->validate(['portal_password' => 'required|string|min:6|max:100'], [], ['portal_password' => 'password portal']);
+        abort_if(blank($customer->phone), 422, 'Isi nomor HP pelanggan dulu.');
+        $customer->forceFill(['portal_password' => $data['portal_password']])->saveQuietly();
+
+        // Ditampilkan sekali supaya bisa dikirim ke pelanggan; yang tersimpan hanya hash
+        return back()->with('success', 'Password portal disimpan. Kirim info login ke pelanggan.')
+            ->with('portal_password_plain', $data['portal_password']);
+    }
+
     public function destroy(Customer $customer)
     {
         $wasOutlet = $customer->isOutlet();

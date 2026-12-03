@@ -97,7 +97,10 @@ class Customer extends Model
         'mixradius_synced_at',
     ];
 
+    protected $hidden = ['portal_password', 'portal_token'];
+
     protected $casts = [
+        'portal_password' => 'hashed',
         'mixradius_synced_at' => 'datetime',
         'is_isolated' => 'boolean',
         'installation_billed' => 'boolean',

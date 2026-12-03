@@ -122,4 +122,22 @@
     <p class="px-4 py-6 text-center text-sm text-slate-400">Belum ada pembayaran.</p>
     @endforelse
 </div>
+
+{{-- Password portal --}}
+<div class="mt-6 bg-white rounded-2xl border border-slate-100 p-4" x-data="{ open: @js($errors->has('password')) }">
+    <div class="flex items-center justify-between gap-3">
+        <div>
+            <p class="text-sm font-semibold text-slate-700">Password portal</p>
+            <p class="text-xs text-slate-400">{{ $customer->portal_password ? 'Masuk berikutnya dengan nomor HP ' . ($customer->phone ?: '') . ' + password.' : 'Belum ada password. Buat supaya bisa masuk dengan nomor HP.' }}</p>
+        </div>
+        <button type="button" @click="open = !open" class="shrink-0 text-sm font-semibold text-theme" x-text="open ? 'Tutup' : @js($customer->portal_password ? 'Ganti' : 'Buat')"></button>
+    </div>
+    <form x-show="open" x-cloak action="{{ route('portal.password') }}" method="POST" class="mt-3 space-y-2">
+        @csrf @method('PUT')
+        <input type="password" name="password" autocomplete="new-password" required minlength="6" placeholder="Password baru (min. 6 karakter)" class="w-full px-3 py-2.5 rounded-xl border-slate-200 text-sm">
+        <input type="password" name="password_confirmation" autocomplete="new-password" required placeholder="Ulangi password baru" class="w-full px-3 py-2.5 rounded-xl border-slate-200 text-sm">
+        @error('password')<p class="text-sm text-rose-600">{{ $message }}</p>@enderror
+        <button class="w-full py-2.5 rounded-xl bg-theme text-white text-sm font-semibold">Simpan password</button>
+    </form>
+</div>
 @endsection
