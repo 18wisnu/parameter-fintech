@@ -37,7 +37,7 @@ class NotificationSettingsController extends Controller
 
         // Rahasia tidak pernah dikirim ke halaman; hanya status "sudah diisi"
         $masked = [
-            'whatsapp' => Arr::only($cfg['whatsapp'] ?? [], ['provider', 'url', 'sender', 'phone_number_id', 'template', 'language']) + ['has_token' => filled($cfg['whatsapp']['token'] ?? null), 'has_secret' => filled($cfg['whatsapp']['secret'] ?? null)],
+            'whatsapp' => Arr::only($cfg['whatsapp'] ?? [], ['provider', 'url', 'sender', 'username', 'device', 'phone_number_id', 'template', 'language']) + ['has_token' => filled($cfg['whatsapp']['token'] ?? null), 'has_secret' => filled($cfg['whatsapp']['secret'] ?? null)],
             'telegram' => ['username' => $cfg['telegram']['username'] ?? null, 'has_token' => filled($cfg['telegram']['token'] ?? null)],
             'email' => Arr::only($cfg['email'] ?? [], ['host', 'port', 'encryption', 'username', 'from_address', 'from_name']) + ['has_password' => filled($cfg['email']['password'] ?? null)],
         ];
@@ -78,7 +78,9 @@ class NotificationSettingsController extends Controller
             $data = $request->validate([
                 'provider' => 'required|in:' . implode(',', array_keys(Channels::WA_PROVIDERS)),
                 'token' => 'nullable|string|max:1000',
-                'url' => 'required_if:provider,mpwa,wablas|nullable|url:http,https|max:255',
+                'url' => 'required_if:provider,mpwa,wablas,gowa|nullable|url:http,https|max:255',
+                'username' => 'nullable|string|max:100',
+                'device' => 'nullable|string|max:100',
                 'secret' => 'nullable|string|max:255',
                 'sender' => 'required_if:provider,mpwa|nullable|string|max:20',
                 'phone_number_id' => 'required_if:provider,cloud|nullable|string|max:64',
@@ -91,11 +93,14 @@ class NotificationSettingsController extends Controller
                 'url' => filled($data['url'] ?? null) ? rtrim(trim($data['url']), '/') : null,
                 'sender' => Channels::normalizePhone($data['sender'] ?? null),
                 'secret' => $data['provider'] === 'wablas' ? $keep('secret') : null,
+                'username' => $data['provider'] === 'gowa' ? (trim($data['username'] ?? '') ?: null) : null,
+                'device' => $data['provider'] === 'gowa' ? (trim($data['device'] ?? '') ?: null) : null,
                 'phone_number_id' => $data['phone_number_id'] ?? null,
                 'template' => $data['template'] ?? null,
                 'language' => ($data['language'] ?? null) ?: 'id',
             ];
-            if (blank($new['token'])) {
+            // Go-WhatsApp boleh tanpa Basic Auth (server di jaringan sendiri)
+            if (blank($new['token']) && $new['provider'] !== 'gowa') {
                 return back()->withInput()->withErrors(['token' => 'Token / API key WhatsApp wajib diisi.']);
             }
             if ($new['provider'] === 'mpwa' && !$new['sender']) {

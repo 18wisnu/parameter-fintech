@@ -13,7 +13,7 @@ use RuntimeException;
  */
 class Channels
 {
-    public const WA_PROVIDERS = ['mpwa' => 'MPWA (gateway sendiri)', 'wablas' => 'Wablas', 'fonnte' => 'Gateway lokal (Fonnte)', 'cloud' => 'WhatsApp Cloud API resmi (Meta)'];
+    public const WA_PROVIDERS = ['mpwa' => 'MPWA (gateway sendiri)', 'gowa' => 'Go-WhatsApp (gateway sendiri)', 'wablas' => 'Wablas', 'fonnte' => 'Gateway lokal (Fonnte)', 'cloud' => 'WhatsApp Cloud API resmi (Meta)'];
 
     public const LABELS = ['whatsapp' => 'WhatsApp', 'telegram' => 'Telegram', 'email' => 'Email'];
 
@@ -35,6 +35,7 @@ class Channels
             'whatsapp' => match ($c['provider'] ?? null) {
                 'mpwa' => filled($c['token'] ?? null) && filled($c['url'] ?? null) && filled($c['sender'] ?? null),
                 'wablas' => filled($c['token'] ?? null) && filled($c['url'] ?? null),
+                'gowa' => filled($c['url'] ?? null),
                 'fonnte' => filled($c['token'] ?? null),
                 'cloud' => filled($c['token'] ?? null) && filled($c['phone_number_id'] ?? null) && filled($c['template'] ?? null),
                 default => false,
@@ -92,6 +93,24 @@ class Channels
             $json = $res->json() ?? [];
             if (!$res->successful() || !filter_var($json['status'] ?? false, FILTER_VALIDATE_BOOLEAN)) {
                 throw new RuntimeException('MPWA: ' . ($json['msg'] ?? $json['message'] ?? ('HTTP ' . $res->status())));
+            }
+
+            return;
+        }
+
+        if (($c['provider'] ?? null) === 'gowa') {
+            // go-whatsapp-web-multidevice: POST {url}/send/message, Basic Auth (opsional), X-Device-Id bila multi perangkat
+            $req = Http::timeout(20)->acceptJson();
+            if (filled($c['username'] ?? null) || filled($c['token'] ?? null)) {
+                $req = $req->withBasicAuth((string) ($c['username'] ?? ''), (string) ($c['token'] ?? ''));
+            }
+            if (filled($c['device'] ?? null)) {
+                $req = $req->withHeaders(['X-Device-Id' => $c['device']]);
+            }
+            $res = $req->post(rtrim($c['url'], '/') . '/send/message', ['phone' => $phone . '@s.whatsapp.net', 'message' => $message]);
+            $json = $res->json() ?? [];
+            if (!$res->successful() || strtoupper((string) ($json['code'] ?? '')) !== 'SUCCESS') {
+                throw new RuntimeException('Go-WhatsApp: ' . ($json['message'] ?? ('HTTP ' . $res->status())));
             }
 
             return;
