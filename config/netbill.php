@@ -17,4 +17,16 @@ return [
 
     // Payment gateway untuk checkout (null = belum dipasang; metode "QRIS / VA / E-wallet" tampil "segera hadir")
     'gateway' => env('NETBILL_GATEWAY'),
+
+    // Domain sendiri untuk Portal Pelanggan, dipasang otomatis di Nginx Proxy Manager (NPM)
+    'custom_domain' => [
+        'target_ip' => env('CUSTOM_DOMAIN_TARGET_IP'),       // A record pelanggan diarahkan ke sini (IP publik NPM)
+        'cname' => env('CUSTOM_DOMAIN_CNAME'),               // alternatif: CNAME ke domain utama
+        'npm_url' => env('NPM_URL'),                          // mis. http://103.133.222.196:81
+        'npm_email' => env('NPM_EMAIL'),
+        'npm_password' => env('NPM_PASSWORD'),
+        'forward_host' => env('CUSTOM_DOMAIN_FORWARD_HOST'),  // upstream yang sama dengan domain utama
+        'forward_port' => (int) env('CUSTOM_DOMAIN_FORWARD_PORT', 80),
+        'letsencrypt_email' => env('CUSTOM_DOMAIN_LE_EMAIL'),
+    ],
 ];

@@ -50,6 +50,7 @@ class Business extends Model
         'subscription_ends_at' => 'date',
         'suspended_at' => 'datetime',
         'deletion_scheduled_at' => 'datetime',
+        'domain_verified_at' => 'datetime',
         'notification_channels' => 'encrypted:array', // kredensial WhatsApp / Telegram / SMTP
         'notification_settings' => 'array',
     ];
@@ -162,6 +163,27 @@ class Business extends Model
     public function isServiceable(): bool
     {
         return !in_array($this->subscriptionStatus(), ['expired', 'suspended'], true);
+    }
+
+    /** Domain sendiri untuk Portal Pelanggan: fitur paket (usaha internal tanpa batas waktu selalu boleh). */
+    public function canUseCustomDomain(): bool
+    {
+        if ($this->isPendingDeletion() || !$this->isServiceable()) {
+            return false;
+        }
+
+        return $this->subscriptionStatus() === 'unlimited' || (bool) $this->plan?->allow_custom_domain;
+    }
+
+    public function hasActiveDomain(): bool
+    {
+        return $this->custom_domain && $this->domain_status === 'active' && $this->canUseCustomDomain();
+    }
+
+    /** Alamat dasar Portal Pelanggan usaha ini (domain sendiri bila aktif). */
+    public function portalBaseUrl(): ?string
+    {
+        return $this->hasActiveDomain() ? 'https://' . $this->custom_domain : null;
     }
 
     /** Tanggal terakhir boleh dipakai (null = tanpa batas). */

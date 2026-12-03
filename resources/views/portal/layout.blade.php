@@ -5,9 +5,12 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <meta name="robots" content="noindex">
-    @php $theme = $theme ?? '#117e88'; @endphp
+    @php
+        $domainBusiness = app()->bound('portal.business') ? app('portal.business') : null;
+        $theme = ($theme ?? null) ?: ($domainBusiness?->theme_color ?: '#117e88');
+    @endphp
     <meta name="theme-color" content="{{ $theme }}">
-    <title>@yield('title', 'Portal Pelanggan') · {{ config('netbill.name') }}</title>
+    <title>@yield('title', 'Portal Pelanggan') · {{ $domainBusiness?->name ?? config('netbill.name') }}</title>
     @vite(['resources/css/app.css', 'resources/js/app.js'])
     <style>
         :root { --theme: {{ $theme }}; }

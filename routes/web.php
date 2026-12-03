@@ -308,6 +308,10 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::post('/integrations/server/test', [\App\Http\Controllers\Admin\MixradiusController::class, 'test'])->name('admin.mixradius.test');
 
         // Zona bahaya: reset data & hapus usaha
+        Route::get('/settings/domain', [\App\Http\Controllers\Admin\CustomDomainController::class, 'index'])->name('admin.domain.index');
+        Route::post('/settings/domain', [\App\Http\Controllers\Admin\CustomDomainController::class, 'store'])->name('admin.domain.store');
+        Route::post('/settings/domain/check', [\App\Http\Controllers\Admin\CustomDomainController::class, 'check'])->name('admin.domain.check');
+        Route::delete('/settings/domain', [\App\Http\Controllers\Admin\CustomDomainController::class, 'destroy'])->name('admin.domain.destroy');
         Route::get('/settings/danger-zone', [\App\Http\Controllers\Admin\DangerZoneController::class, 'index'])->name('admin.danger.index');
         Route::post('/settings/danger-zone/reset', [\App\Http\Controllers\Admin\DangerZoneController::class, 'reset'])->name('admin.danger.reset');
         Route::delete('/settings/danger-zone/business', [\App\Http\Controllers\Admin\DangerZoneController::class, 'destroy'])->name('admin.danger.destroy');

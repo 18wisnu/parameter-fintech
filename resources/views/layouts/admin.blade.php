@@ -82,6 +82,7 @@
             ['admin.audit.index', 'admin.audit.*', 'Jejak Audit', $isManager],
             ['admin.logs.index', 'admin.logs.*', 'Log Sistem', $isManager],
             ['admin.system.index', 'admin.system.*', 'Update Sistem', $isOwner],
+            ['admin.domain.index', 'admin.domain.*', 'Domain Portal', $isOwner],
             ['admin.danger.index', 'admin.danger.*', 'Reset & Hapus Usaha', $isOwner],
         ]],
     ];

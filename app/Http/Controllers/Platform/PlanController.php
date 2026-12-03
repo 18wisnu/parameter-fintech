@@ -50,6 +50,7 @@ class PlanController extends Controller
             'sort' => 'nullable|integer|min:0|max:999',
         ]);
         $data['is_active'] = $request->boolean('is_active');
+        $data['allow_custom_domain'] = $request->boolean('allow_custom_domain');
         $data['sort'] = $data['sort'] ?? 0;
 
         return $data;

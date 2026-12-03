@@ -7,7 +7,7 @@
 
 <div class="space-y-3 mb-6">
     @foreach($plans as $plan)
-        <form method="POST" action="{{ route('platform.plans.update', $plan) }}" class="bg-white rounded-2xl border border-slate-100 p-4 grid grid-cols-2 md:grid-cols-[1fr_140px_140px_2fr_70px_auto_auto] gap-2 items-center">
+        <form method="POST" action="{{ route('platform.plans.update', $plan) }}" class="bg-white rounded-2xl border border-slate-100 p-4 grid grid-cols-2 md:grid-cols-[1fr_140px_140px_2fr_70px_auto_auto_auto] gap-2 items-center">
             @csrf @method('PUT')
             <input name="name" value="{{ $plan->name }}" required class="{{ $input }} font-semibold" title="Nama">
             <input name="price" type="number" min="0" value="{{ (int) $plan->price }}" required class="{{ $input }}" title="Harga per bulan">
@@ -15,13 +15,14 @@
             <input name="description" value="{{ $plan->description }}" placeholder="Keterangan" class="{{ $input }}">
             <input name="sort" type="number" min="0" value="{{ $plan->sort }}" class="{{ $input }}" title="Urutan">
             <label class="flex items-center gap-1 text-xs text-slate-600"><input type="checkbox" name="is_active" value="1" @checked($plan->is_active)> Aktif</label>
+            <label class="flex items-center gap-1 text-xs text-slate-600 whitespace-nowrap" title="Usaha di paket ini boleh memasang domain sendiri untuk Portal Pelanggan"><input type="checkbox" name="allow_custom_domain" value="1" @checked($plan->allow_custom_domain)> Domain sendiri</label>
             <div class="flex items-center gap-2">
                 <button class="px-3 py-2 rounded-xl bg-slate-800 text-white text-xs font-bold">Simpan</button>
                 <span class="text-xs text-slate-400 whitespace-nowrap">{{ $plan->businesses_count }} usaha</span>
             </div>
         </form>
     @endforeach
-    <p class="text-xs text-slate-400 px-1">Kolom: nama · harga/bulan · maks. pelanggan (kosong = tanpa batas) · keterangan · urutan. Paket nonaktif tidak bisa dipilih usaha, tetapi usaha yang sudah memakainya tetap berjalan.</p>
+    <p class="text-xs text-slate-400 px-1">Kolom: nama · harga/bulan · maks. pelanggan (kosong = tanpa batas) · keterangan · urutan · aktif · boleh domain sendiri untuk Portal Pelanggan. Paket nonaktif tidak bisa dipilih usaha, tetapi usaha yang sudah memakainya tetap berjalan.</p>
 </div>
 
 <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
@@ -34,6 +35,7 @@
             <input name="max_customers" type="number" min="1" placeholder="Maks. pelanggan (kosong = tanpa batas)" class="{{ $input }}">
         </div>
         <input name="description" placeholder="Keterangan" class="{{ $input }}">
+        <label class="flex items-center gap-1.5 text-xs text-slate-600"><input type="checkbox" name="allow_custom_domain" value="1"> Boleh memasang domain sendiri (Portal Pelanggan)</label>
         <input type="hidden" name="is_active" value="1">
         <button class="px-4 py-2 rounded-xl bg-sky-600 text-white text-sm font-bold">Tambah</button>
     </form>

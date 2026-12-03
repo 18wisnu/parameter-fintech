@@ -38,9 +38,14 @@ class Customer extends Model
         return $this->portal_token;
     }
 
+    /** Tautan pribadi; memakai domain sendiri usaha bila sudah aktif. */
     public function portalUrl(): string
     {
-        return route('portal.link', $this->portalToken());
+        $base = $this->business?->portalBaseUrl();
+
+        return $base
+            ? $base . route('portal.link', $this->portalToken(), false)
+            : route('portal.link', $this->portalToken());
     }
 
     /** Cabut tautan lama dengan membuat token baru. */
