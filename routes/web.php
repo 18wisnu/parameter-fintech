@@ -207,6 +207,7 @@ Route::controller(\App\Http\Controllers\PortalController::class)->group(function
     Route::post('/portal/otp', 'sendOtp')->middleware('throttle:10,1')->name('portal.otp');
     Route::get('/portal/verify', 'verifyForm')->name('portal.verify');
     Route::post('/portal/verify', 'verify')->middleware('throttle:20,1')->name('portal.verify.submit');
+    Route::get('/portal/invoice/{invoice}', 'invoice')->whereNumber('invoice')->name('portal.invoice');
     Route::post('/portal/switch/{customer}', 'switch')->whereNumber('customer')->name('portal.switch');
     Route::post('/portal/logout', 'logout')->name('portal.logout');
 });

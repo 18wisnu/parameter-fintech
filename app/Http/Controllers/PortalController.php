@@ -208,6 +208,31 @@ class PortalController extends Controller
         return redirect()->route('portal.index');
     }
 
+    /** Cetak / simpan PDF invoice milik pelanggan yang sedang masuk (lunas atau belum). */
+    public function invoice(Request $request, int $invoice)
+    {
+        $customer = $this->current($request);
+        if (!$customer || !$customer->business) {
+            return redirect()->route('portal.index');
+        }
+
+        $inv = Invoice::withoutGlobalScope('tenant')->where('customer_id', $customer->id)
+            ->where('status', '!=', 'void')->findOrFail($invoice);
+        $inv->setRelation('customer', $customer);
+
+        $payments = \App\Models\Transaction::withoutGlobalScope('tenant')->with('user:id,name')
+            ->where('invoice_id', $inv->id)->where('type', 'income')->get()->keyBy('invoice_id');
+
+        return view('admin.invoices.print', [
+            'invoices' => collect([$inv]),
+            'business' => $customer->business,
+            'format' => 'a4',
+            'paper' => '58',
+            'payments' => $payments,
+            'portal' => true,
+        ]);
+    }
+
     /** Satu nomor bisa terdaftar di beberapa usaha / beberapa sambungan. */
     public function switch(Request $request, int $customer)
     {

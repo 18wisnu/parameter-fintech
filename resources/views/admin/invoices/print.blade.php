@@ -40,6 +40,12 @@
 </head>
 <body>
 <div class="toolbar">
+    @if(!empty($portal))
+    <a href="{{ route('portal.index') }}">← Kembali</a>
+    <div style="display:flex;gap:8px">
+        <button onclick="window.print()">Cetak / Simpan PDF</button>
+    </div>
+    @else
     <span>{{ $invoices->count() }} invoice siap dicetak</span>
     <div style="display:flex;gap:8px">
         @php
@@ -50,6 +56,7 @@
         <a href="{{ $route . $sep }}format=pos&paper=80">POS 80mm</a>
         <button onclick="window.print()">Cetak</button>
     </div>
+    @endif
 </div>
 
 <div class="sheet">
