@@ -151,6 +151,7 @@ class Notifier
             'templates' => [],
             'subjects' => [],
             'payment_info' => '',
+            'banners' => [], // event => path gambar di disk public
             'due_day' => 10,
             // Jeda acak antar pesan WhatsApp (detik) supaya nomor tidak dianggap spam
             'wa_delay_min' => 10,
@@ -207,6 +208,22 @@ class Notifier
         $custom = $this->settings()['subjects'][$event] ?? null;
 
         return filled($custom) ? $custom : self::EVENTS[$event]['subject'];
+    }
+
+    /** Path banner gambar (disk public) untuk kejadian ini, bila ada. */
+    public function banner(string $event): ?string
+    {
+        $path = $this->settings()['banners'][$event] ?? null;
+
+        return filled($path) ? $path : null;
+    }
+
+    /** URL publik banner: dipakai gateway WhatsApp/Telegram untuk mengunduh gambar. */
+    public function bannerUrl(string $event): ?string
+    {
+        $path = $this->banner($event);
+
+        return $path ? \Illuminate\Support\Facades\Storage::disk('public')->url($path) : null;
     }
 
     public function isCustom(string $event): bool
@@ -331,6 +348,7 @@ class Notifier
                         'recipient_name' => $name,
                         'subject' => $subject,
                         'message' => $message,
+                        'image' => $channel === 'email' ? null : $this->bannerUrl($event),
                         'status' => 'queued',
                         'dedupe_key' => $dedupe ? "{$dedupe}:{$channel}:" . md5($to) : null,
                     ]);

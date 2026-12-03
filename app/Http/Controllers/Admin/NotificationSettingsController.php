@@ -213,12 +213,30 @@ class NotificationSettingsController extends Controller
         $data = $request->validate([
             'template' => 'nullable|string|max:3000',
             'subject' => 'nullable|string|max:200',
+            'banner' => 'nullable|image|mimes:jpg,jpeg,png,webp|max:1024',
+        ], [
+            'banner.image' => 'Banner harus berupa gambar.',
+            'banner.mimes' => 'Banner harus JPG, PNG, atau WebP.',
+            'banner.max' => 'Ukuran banner maksimal 1 MB.',
         ]);
 
         $settings = (array) ($business->notification_settings ?? []);
         $templates = (array) ($settings['templates'] ?? []);
         $subjects = (array) ($settings['subjects'] ?? []);
+        $banners = (array) ($settings['banners'] ?? []);
         unset($templates[$event], $subjects[$event]);
+
+        // Banner gambar: ganti atau hapus (file lama dibuang)
+        $disk = \Illuminate\Support\Facades\Storage::disk('public');
+        if ($request->hasFile('banner') || $request->boolean('remove_banner')) {
+            if (!empty($banners[$event])) {
+                $disk->delete($banners[$event]);
+            }
+            unset($banners[$event]);
+        }
+        if ($request->hasFile('banner')) {
+            $banners[$event] = $request->file('banner')->store("banners/{$business->id}", 'public');
+        }
 
         if (!$request->boolean('reset')) {
             // Teks yang sama dengan bawaan tidak disimpan, supaya ikut pembaruan teks bawaan
@@ -232,7 +250,7 @@ class NotificationSettingsController extends Controller
             }
         }
 
-        $this->saveSettings($business, ['templates' => $templates, 'subjects' => $subjects]);
+        $this->saveSettings($business, ['templates' => $templates, 'subjects' => $subjects, 'banners' => $banners]);
         $label = Notifier::EVENTS[$event]['label'];
 
         return redirect()->to(route('admin.notifications.templates') . '#' . $event)

@@ -17,6 +17,9 @@ class Channels
 
     public const LABELS = ['whatsapp' => 'WhatsApp', 'telegram' => 'Telegram', 'email' => 'Email'];
 
+    /** Catatan bila banner gagal tapi teks tetap terkirim (dicatat di riwayat). */
+    public ?string $warning = null;
+
     public function __construct(private Business $business)
     {
     }
@@ -46,15 +49,16 @@ class Channels
         };
     }
 
-    public function send(string $channel, string $to, string $message, ?string $subject = null): void
+    public function send(string $channel, string $to, string $message, ?string $subject = null, ?string $image = null): void
     {
+        $this->warning = null;
         if (!$this->ready($channel)) {
             throw new RuntimeException(self::LABELS[$channel] . ' belum diatur.');
         }
 
         match ($channel) {
-            'whatsapp' => $this->whatsapp($to, $message),
-            'telegram' => $this->telegram($to, $message),
+            'whatsapp' => $this->whatsapp($to, $message, $image),
+            'telegram' => $this->telegram($to, $message, $image),
             'email' => $this->email($to, $subject ?: $this->business->name, $message),
         };
     }
@@ -77,10 +81,21 @@ class Channels
         return strlen($digits) >= 10 && strlen($digits) <= 15 ? $digits : null;
     }
 
-    private function whatsapp(string $to, string $message): void
+    private function whatsapp(string $to, string $message, ?string $image = null): void
     {
         $c = $this->cfg('whatsapp');
         $phone = self::normalizePhone($to) ?? throw new RuntimeException("Nomor WhatsApp tidak valid: {$to}");
+
+        // Banner: kirim gambar dengan isi pesan sebagai keterangan. Gagal → kirim teks saja.
+        if ($image && ($c['provider'] ?? null) !== 'cloud') {
+            try {
+                $this->whatsappImage($c, $phone, $image, $message);
+
+                return;
+            } catch (\Throwable $e) {
+                $this->warning = 'Banner tidak terkirim (' . mb_substr($e->getMessage(), 0, 300) . '); pesan dikirim sebagai teks.';
+            }
+        }
 
         if (($c['provider'] ?? null) === 'mpwa') {
             // MPWA dipasang sendiri: POST {url}/send-message dengan api_key, sender (nomor perangkat), number, message
@@ -100,14 +115,7 @@ class Channels
 
         if (($c['provider'] ?? null) === 'gowa') {
             // go-whatsapp-web-multidevice: POST {url}/send/message, Basic Auth (opsional), X-Device-Id bila multi perangkat
-            $req = Http::timeout(20)->acceptJson();
-            if (filled($c['username'] ?? null) || filled($c['token'] ?? null)) {
-                $req = $req->withBasicAuth((string) ($c['username'] ?? ''), (string) ($c['token'] ?? ''));
-            }
-            if (filled($c['device'] ?? null)) {
-                $req = $req->withHeaders(['X-Device-Id' => $c['device']]);
-            }
-            $res = $req->post(rtrim($c['url'], '/') . '/send/message', ['phone' => $phone . '@s.whatsapp.net', 'message' => $message]);
+            $res = $this->gowaRequest($c)->post(rtrim($c['url'], '/') . '/send/message', ['phone' => $phone . '@s.whatsapp.net', 'message' => $message]);
             $json = $res->json() ?? [];
             if (!$res->successful() || strtoupper((string) ($json['code'] ?? '')) !== 'SUCCESS') {
                 throw new RuntimeException('Go-WhatsApp: ' . ($json['message'] ?? ('HTTP ' . $res->status())));
@@ -159,6 +167,68 @@ class Channels
         }
     }
 
+    private function gowaRequest(array $c)
+    {
+        $req = Http::timeout(30)->acceptJson();
+        if (filled($c['username'] ?? null) || filled($c['token'] ?? null)) {
+            $req = $req->withBasicAuth((string) ($c['username'] ?? ''), (string) ($c['token'] ?? ''));
+        }
+        if (filled($c['device'] ?? null)) {
+            $req = $req->withHeaders(['X-Device-Id' => $c['device']]);
+        }
+
+        return $req;
+    }
+
+    /** Kirim gambar (URL publik) + keterangan lewat gateway WhatsApp. */
+    private function whatsappImage(array $c, string $phone, string $image, string $caption): void
+    {
+        switch ($c['provider'] ?? null) {
+            case 'mpwa':
+                $res = Http::timeout(30)->acceptJson()->post(rtrim($c['url'], '/') . '/send-media', [
+                    'api_key' => $c['token'], 'sender' => $c['sender'], 'number' => $phone,
+                    'media_type' => 'image', 'caption' => $caption, 'url' => $image,
+                ]);
+                $json = $res->json() ?? [];
+                if (!$res->successful() || !filter_var($json['status'] ?? false, FILTER_VALIDATE_BOOLEAN)) {
+                    throw new RuntimeException('MPWA: ' . ($json['msg'] ?? $json['message'] ?? ('HTTP ' . $res->status())));
+                }
+
+                return;
+            case 'gowa':
+                $res = $this->gowaRequest($c)->asMultipart()->post(rtrim($c['url'], '/') . '/send/image', [
+                    'phone' => $phone . '@s.whatsapp.net', 'caption' => $caption, 'image_url' => $image, 'compress' => 'false',
+                ]);
+                $json = $res->json() ?? [];
+                if (!$res->successful() || strtoupper((string) ($json['code'] ?? '')) !== 'SUCCESS') {
+                    throw new RuntimeException('Go-WhatsApp: ' . ($json['message'] ?? ('HTTP ' . $res->status())));
+                }
+
+                return;
+            case 'wablas':
+                $auth = $c['token'] . (filled($c['secret'] ?? null) ? '.' . $c['secret'] : '');
+                $res = Http::timeout(30)->acceptJson()->withHeaders(['Authorization' => $auth])->asForm()
+                    ->post(rtrim($c['url'], '/') . '/api/send-image', ['phone' => $phone, 'image' => $image, 'caption' => $caption]);
+                $json = $res->json() ?? [];
+                if (!$res->successful() || !filter_var($json['status'] ?? false, FILTER_VALIDATE_BOOLEAN)) {
+                    throw new RuntimeException('Wablas: ' . ($json['message'] ?? $json['msg'] ?? ('HTTP ' . $res->status())));
+                }
+
+                return;
+            case 'fonnte':
+                $res = Http::timeout(30)->withHeaders(['Authorization' => $c['token']])->asForm()
+                    ->post('https://api.fonnte.com/send', ['target' => $phone, 'message' => $caption, 'url' => $image, 'countryCode' => '62']);
+                $json = $res->json() ?? [];
+                if (!$res->successful() || !($json['status'] ?? false)) {
+                    throw new RuntimeException('Fonnte: ' . ($json['reason'] ?? $json['detail'] ?? ('HTTP ' . $res->status())));
+                }
+
+                return;
+        }
+
+        throw new RuntimeException('Layanan ini tidak mendukung gambar.');
+    }
+
     // ---------------- Telegram ----------------
 
     private function telegramApi(string $method, array $payload = []): array
@@ -173,8 +243,22 @@ class Channels
         return $json;
     }
 
-    private function telegram(string $chatId, string $message): void
+    private function telegram(string $chatId, string $message, ?string $image = null): void
     {
+        if ($image) {
+            $html = self::toTelegramHtml($message);
+            try {
+                // Keterangan foto Telegram maks. 1024 karakter: lebih panjang → foto lalu teks terpisah
+                if (mb_strlen($html) <= 1024) {
+                    $this->telegramApi('sendPhoto', ['chat_id' => $chatId, 'photo' => $image, 'caption' => $html, 'parse_mode' => 'HTML']);
+
+                    return;
+                }
+                $this->telegramApi('sendPhoto', ['chat_id' => $chatId, 'photo' => $image]);
+            } catch (\Throwable $e) {
+                $this->warning = 'Banner tidak terkirim (' . mb_substr($e->getMessage(), 0, 300) . '); pesan dikirim sebagai teks.';
+            }
+        }
         $this->telegramApi('sendMessage', ['chat_id' => $chatId, 'text' => self::toTelegramHtml($message), 'parse_mode' => 'HTML', 'disable_web_page_preview' => true]);
     }
 

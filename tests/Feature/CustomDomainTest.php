@@ -24,6 +24,7 @@ class CustomDomainTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        $this->withHeader('User-Agent', 'Mozilla/5.0 (Linux; Android 14) Chrome/126 Mobile Safari/537.36');
         config(['app.url' => 'http://localhost', 'netbill.custom_domain' => [
             'target_ip' => '203.0.113.10', 'cname' => 'app.netbill.test', 'npm_url' => 'http://npm.test:81',
             'npm_email' => 'admin@npm.test', 'npm_password' => 'pw', 'forward_host' => '10.0.0.5', 'forward_port' => 8091,

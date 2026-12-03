@@ -28,8 +28,10 @@ class SendNotification implements ShouldQueue
         }
 
         try {
-            (new Channels($log->business))->send($log->channel, $log->recipient, $log->message, $log->subject);
-            $log->update(['status' => 'sent', 'sent_at' => now(), 'error' => null]);
+            $channels = new Channels($log->business);
+            $channels->send($log->channel, $log->recipient, $log->message, $log->subject, $log->image);
+            // Banner gagal tapi teks terkirim: tetap "sent", alasan banner dicatat
+            $log->update(['status' => 'sent', 'sent_at' => now(), 'error' => $channels->warning]);
         } catch (\Throwable $e) {
             $log->update(['status' => 'failed', 'error' => mb_substr($e->getMessage(), 0, 1000)]);
         }

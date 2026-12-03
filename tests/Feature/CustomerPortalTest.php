@@ -24,6 +24,7 @@ class CustomerPortalTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        $this->withHeader('User-Agent', 'Mozilla/5.0 (Linux; Android 14) Chrome/126 Mobile Safari/537.36');
         $this->owner = User::factory()->create(['phone' => '0812-1111-2222']);
         $this->business = Business::registerFor($this->owner, 'RTRW Net');
         $this->owner->refresh();
@@ -162,6 +163,22 @@ class CustomerPortalTest extends TestCase
         (new InvoiceGenerator($this->business))->createFor($customer, now());
 
         $this->assertStringContainsString($customer->fresh()->portalUrl(), \App\Models\NotificationLog::where('event', 'invoice_created')->value('message'));
+    }
+
+    public function test_link_preview_bots_get_blank_page_and_are_not_signed_in(): void
+    {
+        $customer = $this->customer();
+        $url = route('portal.link', $customer->portalToken());
+
+        foreach (['WhatsApp/2.24.1 A', 'facebookexternalhit/1.1', 'TelegramBot (like TwitterBot)', 'axios/1.6.0', 'Go-http-client/1.1', ''] as $ua) {
+            $this->withHeader('User-Agent', $ua)->get($url)->assertOk()
+                ->assertDontSee('RTRW Net')->assertDontSee('<img', false)->assertSessionMissing('portal');
+        }
+        $this->withHeader('User-Agent', 'WhatsApp/2.24.1 A')->get(route('portal.index'))->assertOk()->assertDontSee('RTRW Net');
+
+        // Orang (browser) tetap masuk
+        $this->withHeader('User-Agent', 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0) Safari/604.1')->get($url)->assertRedirect(route('portal.index'));
+        $this->get(route('portal.index'))->assertSee('Budi');
     }
 
     public function test_customer_prints_own_invoices_and_sees_service_status(): void
