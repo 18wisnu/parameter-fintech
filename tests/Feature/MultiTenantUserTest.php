@@ -218,4 +218,31 @@ class MultiTenantUserTest extends TestCase
             && $request->hasHeader('X-API-Secret', 'secret-a')
             && str_starts_with($request->url(), 'https://mixradius-a.test/api/v1/products/catalog'));
     }
+
+    public function test_staff_phone_can_be_set_when_adding_and_editing(): void
+    {
+        [$owner] = $this->makeOwnerWithBusiness('owner@hp.test', 'Net HP');
+
+        $this->actingAs($owner)->post(route('admin.users.store'), [
+            'name' => 'Andi', 'email' => 'andi@hp.test', 'password' => 'rahasia1', 'role' => 'kolektor', 'phone' => 'bukan nomor',
+        ])->assertSessionHasErrors('phone');
+
+        $this->actingAs($owner)->post(route('admin.users.store'), [
+            'name' => 'Andi', 'email' => 'andi@hp.test', 'password' => 'rahasia1', 'role' => 'kolektor', 'phone' => '0812-3456-7890',
+        ])->assertSessionHas('success');
+        $andi = User::where('email', 'andi@hp.test')->first();
+        $this->assertSame('0812-3456-7890', $andi->phone);
+
+        $this->actingAs($owner)->get(route('admin.users.index'))->assertSee('0812-3456-7890')->assertSee('Belum ada No. HP');
+
+        $this->actingAs($owner)->put(route('admin.users.update', $andi), [
+            'name' => 'Andi', 'email' => 'andi@hp.test', 'role' => 'kolektor', 'phone' => '+62 813 1111 2222',
+        ])->assertSessionHas('success');
+        $this->assertSame('+62 813 1111 2222', $andi->fresh()->phone);
+
+        $this->actingAs($owner)->put(route('admin.users.update', $andi), [
+            'name' => 'Andi', 'email' => 'andi@hp.test', 'role' => 'kolektor', 'phone' => '',
+        ])->assertSessionHas('success');
+        $this->assertNull($andi->fresh()->phone);
+    }
 }

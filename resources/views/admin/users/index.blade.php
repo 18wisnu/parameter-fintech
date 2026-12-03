@@ -76,7 +76,7 @@
             <thead>
                 <tr class="border-b border-slate-100 text-slate-400 text-sm">
                     <th class="px-4 py-3 font-bold text-[10px]">Nama Pegawai</th>
-                    <th class="px-4 py-3 font-bold text-[10px]">Email</th>
+                    <th class="px-4 py-3 font-bold text-[10px]">Email & No. HP</th>
                     <th class="px-4 py-3 font-bold text-[10px]">Jabatan Saat Ini</th>
                     <th class="px-4 py-3 font-bold text-[10px] text-right">Gaji Pokok</th>
                     <th class="px-4 py-3 font-bold text-[10px] text-center">Aksi & Jabatan</th>
@@ -99,7 +99,7 @@
                             <span class="text-sm">{{ $user->name }}</span>
                         </div>
                     </td>
-                    <td class="px-4 py-4 text-slate-500 text-sm font-medium">{{ $user->email }}</td>
+                    <td class="px-4 py-4 text-slate-500 text-sm font-medium">{{ $user->email }}@if($user->phone)<div class="text-xs text-slate-400">{{ $user->phone }}</div>@else<div class="text-xs text-amber-600">Belum ada No. HP</div>@endif</td>
                     <td class="px-4 py-4">
                         <span class="px-3 py-1 rounded-full text-xs font-semibold
                             {{ $user->role == 'owner' ? 'bg-purple-100 text-purple-600' : 'bg-sky-100 text-sky-600' }}">
@@ -128,7 +128,7 @@
                             @endif
 
                             <!-- Edit Detail Button -->
-                            <button onclick="openEditModal({{ json_encode(['id' => $user->id, 'name' => $user->name, 'email' => $user->email, 'role' => $user->role, 'base_salary' => (float) ($user->base_salary ?? 0), 'is_owner' => $user->id === $ownerId]) }})"
+                            <button onclick="openEditModal({{ json_encode(['id' => $user->id, 'name' => $user->name, 'email' => $user->email, 'phone' => $user->phone, 'role' => $user->role, 'base_salary' => (float) ($user->base_salary ?? 0), 'is_owner' => $user->id === $ownerId]) }})"
                                 class="p-1.5 text-sky-600 hover:bg-sky-50 rounded-xl transition" title="Edit Profil & Password">
                                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"></path></svg>
                             </button>
@@ -166,6 +166,7 @@
                     <div>
                         <h4 class="font-bold text-slate-800 text-base leading-tight">{{ $user->name }}</h4>
                         <p class="text-[10px] text-slate-400 font-bold lowercase mt-0.5 tracking-tight">{{ $user->email }}</p>
+                        <p class="text-[11px] mt-0.5 {{ $user->phone ? 'text-slate-500' : 'text-amber-600' }}">{{ $user->phone ?: 'Belum ada No. HP' }}</p>
                     </div>
                 </div>
 
@@ -183,7 +184,7 @@
                     </div>
                     
                     <div class="flex items-center gap-2">
-                        <button onclick="openEditModal({{ json_encode(['id' => $user->id, 'name' => $user->name, 'email' => $user->email, 'role' => $user->role, 'base_salary' => (float) ($user->base_salary ?? 0), 'is_owner' => $user->id === $ownerId]) }})"
+                        <button onclick="openEditModal({{ json_encode(['id' => $user->id, 'name' => $user->name, 'email' => $user->email, 'phone' => $user->phone, 'role' => $user->role, 'base_salary' => (float) ($user->base_salary ?? 0), 'is_owner' => $user->id === $ownerId]) }})"
                             class="bg-white border border-slate-200 text-sky-600 px-3 py-2 rounded-xl text-xs font-semibold shadow-sm active:scale-95 transition-all">
                             Edit
                         </button>
@@ -247,6 +248,12 @@
             <div>
                 <label class="block text-[10px] font-bold text-slate-400 mb-1.5">Email Akun</label>
                 <input type="email" name="email" required placeholder="budi@example.com"
+                    class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold text-slate-700 focus:bg-white focus:border-sky-500 focus:ring-2 focus:ring-sky-100 transition-all">
+            </div>
+
+            <div>
+                <label class="block text-[10px] font-bold text-slate-400 mb-1.5">No. HP / WhatsApp <span class="text-slate-300 font-normal normal-case">(untuk notifikasi pegawai)</span></label>
+                <input type="tel" name="phone" placeholder="0812xxxxxxxx" maxlength="30"
                     class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold text-slate-700 focus:bg-white focus:border-sky-500 focus:ring-2 focus:ring-sky-100 transition-all">
             </div>
 
@@ -316,6 +323,12 @@
             </div>
 
             <div>
+                <label class="block text-[10px] font-bold text-slate-400 mb-1.5">No. HP / WhatsApp</label>
+                <input type="tel" id="edit_phone" name="phone" placeholder="0812xxxxxxxx" maxlength="30"
+                    class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold text-slate-700 focus:bg-white focus:border-sky-500 focus:ring-2 focus:ring-sky-100 transition-all">
+            </div>
+
+            <div>
                 <label class="block text-[10px] font-bold text-slate-400 mb-1.5">Password Baru <span class="text-slate-300 font-normal normal-case">(Kosongkan jika tidak diganti)</span></label>
                 <input type="password" id="edit_password" name="password" placeholder="••••••••" minlength="6"
                     class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold text-slate-700 focus:bg-white focus:border-sky-500 focus:ring-2 focus:ring-sky-100 transition-all">
@@ -357,6 +370,7 @@
     function openEditModal(user) {
         document.getElementById('edit_name').value = user.name;
         document.getElementById('edit_email').value = user.email;
+        document.getElementById('edit_phone').value = user.phone || '';
         const roleSelect = document.getElementById('edit_role');
         roleSelect.value = user.role;
         // Jabatan pemilik tenant tidak bisa diubah; select disabled tidak ikut terkirim
