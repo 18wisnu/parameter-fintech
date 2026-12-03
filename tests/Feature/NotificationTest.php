@@ -71,7 +71,7 @@ class NotificationTest extends TestCase
 
         Http::assertSent(fn (HttpRequest $r) => str_contains($r->url(), 'api.fonnte.com')
             && $r['target'] === '6281233334444'
-            && str_contains($r['message'], 'Halo Budi')
+            && str_contains($r['message'], 'Bapak/Ibu *Budi*')
             && str_contains($r['message'], 'Rp 150.000')
             && $r->header('Authorization')[0] === 'tok-123');
         $this->assertSame('sent', NotificationLog::where('event', 'invoice_created')->value('status'));
@@ -81,7 +81,7 @@ class NotificationTest extends TestCase
         $this->assertSame(1, NotificationLog::where('event', 'payment_received')->where('status', 'sent')->count());
         $staff = NotificationLog::where('event', 'staff_payment')->first();
         $this->assertSame('081211112222', preg_replace('/\D/', '', $staff->recipient));
-        $this->assertStringContainsString('Pembayaran masuk', $staff->message);
+        $this->assertStringContainsString('PEMBAYARAN MASUK', $staff->message);
         $this->assertStringContainsString('Budi', $staff->message); // {nama} = pelanggan, bukan nama penerima
     }
 
@@ -104,14 +104,33 @@ class NotificationTest extends TestCase
     public function test_custom_template_is_used(): void
     {
         $this->fonnte();
+        $this->actingAs($this->owner)->put(route('admin.notifications.payment_info'), ['payment_info' => 'BCA 123'])->assertSessionHas('success');
+        $this->actingAs($this->owner)->put(route('admin.notifications.template', 'invoice_created'), [
+            'template' => 'Yth *{nama}* ({id_pelanggan}), tagihan {jumlah}. Bayar: {info_bayar}',
+            'subject' => 'Tagihan {periode}',
+        ])->assertRedirect();
+        // Simpan jadwal kirim tidak boleh menghapus template
         $events = collect(Notifier::EVENTS)->map(fn () => ['whatsapp' => 1])->all();
-        $this->actingAs($this->owner)->put(route('admin.notifications.events'), [
-            'events' => $events,
-            'templates' => ['invoice_created' => 'Yth {nama}, tagihan {jumlah}. Transfer ke BCA 123.'],
-        ]);
+        $this->actingAs($this->owner)->put(route('admin.notifications.events'), ['events' => $events]);
 
-        (new InvoiceGenerator($this->business->fresh()))->createFor($this->customer(), now());
-        $this->assertSame('Yth Budi, tagihan Rp 150.000. Transfer ke BCA 123.', NotificationLog::value('message'));
+        (new InvoiceGenerator($this->business->fresh()))->createFor($this->customer(['customer_id' => 'PLG-7']), now());
+        $this->assertSame('Yth *Budi* (PLG-7), tagihan Rp 150.000. Bayar: BCA 123', NotificationLog::value('message'));
+        $this->assertStringStartsWith('Tagihan ', NotificationLog::value('subject'));
+
+        // Reset kembali ke teks bawaan
+        $this->actingAs($this->owner)->put(route('admin.notifications.template', 'invoice_created'), ['reset' => 1]);
+        $notifier = Notifier::for($this->business->fresh());
+        $this->assertSame(Notifier::EVENTS['invoice_created']['template'], $notifier->template('invoice_created'));
+        $this->assertFalse($notifier->isCustom('invoice_created'));
+    }
+
+    public function test_template_page_renders_and_formatting_per_channel(): void
+    {
+        $this->actingAs($this->owner)->get(route('admin.notifications.templates'))
+            ->assertOk()->assertSee('Template Pesan')->assertSee('INFORMASI TAGIHAN INTERNET');
+
+        $this->assertSame('<b>LUNAS</b> &lt;x&gt; <i>otomatis</i> id_pel', \App\Services\Notify\Channels::toTelegramHtml('*LUNAS* <x> _otomatis_ id_pel'));
+        $this->assertSame('LUNAS otomatis', \App\Services\Notify\Channels::stripFormatting('*LUNAS* _otomatis_'));
     }
 
     public function test_failed_send_is_logged_and_does_not_break_billing(): void

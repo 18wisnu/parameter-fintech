@@ -22,68 +22,80 @@ class Notifier
     /**
      * audience: 'customer' atau daftar peran pegawai penerima.
      * vars: placeholder yang bisa dipakai di teks pesan.
+     * Format WhatsApp: *tebal*, _miring_ (di Telegram ikut ditebalkan, di email tanda bintang dibuang).
      */
+    public const CUSTOMER_VARS = ['nama', 'id_pelanggan', 'paket', 'alamat', 'telepon', 'usaha', 'info_bayar'];
+
     public const EVENTS = [
         'invoice_created' => [
-            'audience' => 'customer', 'label' => 'Tagihan baru terbit',
-            'subject' => 'Tagihan internet {periode}',
-            'vars' => ['nama', 'usaha', 'periode', 'no_tagihan', 'jumlah', 'jatuh_tempo'],
-            'template' => "Halo {nama},\n\nTagihan internet {usaha} periode {periode} sudah terbit.\nNo. tagihan: {no_tagihan}\nJumlah: {jumlah}\nJatuh tempo: {jatuh_tempo}\n\nTerima kasih.",
+            'audience' => 'customer', 'label' => 'Tagihan baru terbit', 'group' => 'Pelanggan',
+            'subject' => 'Tagihan internet {periode} — {no_tagihan}',
+            'vars' => ['periode', 'no_tagihan', 'jumlah', 'jatuh_tempo'],
+            'template' => "*INFORMASI TAGIHAN INTERNET*\n\nPelanggan Yth.\nBapak/Ibu *{nama}*\nID Pelanggan: {id_pelanggan}\n\nTagihan internet Anda untuk periode *{periode}* sudah terbit dengan rincian:\nNo. Tagihan : {no_tagihan}\nPaket : {paket}\nTotal Tagihan : *{jumlah}*\nJatuh Tempo : {jatuh_tempo}\n\nPembayaran dapat dilakukan melalui:\n{info_bayar}\n\nMohon lakukan pembayaran sebelum jatuh tempo agar layanan internet tidak terisolir otomatis.\n\nTerima kasih atas kepercayaan Anda.\n*{usaha}*\n\n_Pesan ini dikirim otomatis oleh sistem._",
         ],
         'due_reminder' => [
-            'audience' => 'customer', 'label' => 'Pengingat jatuh tempo (H-3, H-1, hari H)',
+            'audience' => 'customer', 'label' => 'Pengingat jatuh tempo (H-3, H-1, hari H)', 'group' => 'Pelanggan',
             'subject' => 'Pengingat tagihan internet {periode}',
-            'vars' => ['nama', 'usaha', 'periode', 'no_tagihan', 'jumlah', 'jatuh_tempo', 'sisa_hari'],
-            'template' => "Halo {nama},\n\nTagihan internet {periode} sebesar {jumlah} jatuh tempo {sisa_hari} ({jatuh_tempo}). Mohon segera dibayar agar layanan tidak terputus.\n\nTerima kasih,\n{usaha}",
+            'vars' => ['periode', 'no_tagihan', 'jumlah', 'jatuh_tempo', 'sisa_hari'],
+            'template' => "*PENGINGAT TAGIHAN INTERNET*\n\nPelanggan Yth.\nBapak/Ibu *{nama}*\nID Pelanggan: {id_pelanggan}\n\nKami informasikan bahwa tagihan internet Anda periode *{periode}* akan jatuh tempo *{sisa_hari}* ({jatuh_tempo}).\nNo. Tagihan : {no_tagihan}\nPaket : {paket}\nTotal Tagihan : *{jumlah}*\n\nPembayaran dapat dilakukan melalui:\n{info_bayar}\n\nAbaikan pesan ini apabila Anda sudah melakukan pembayaran.\n\nTerima kasih.\n*{usaha}*\n\n_Pesan ini dikirim otomatis oleh sistem._",
         ],
         'payment_received' => [
-            'audience' => 'customer', 'label' => 'Pembayaran diterima (lunas)',
+            'audience' => 'customer', 'label' => 'Pembayaran diterima (lunas)', 'group' => 'Pelanggan',
             'subject' => 'Pembayaran diterima — {no_tagihan}',
-            'vars' => ['nama', 'usaha', 'periode', 'no_tagihan', 'jumlah', 'tanggal'],
-            'template' => "Halo {nama},\n\nPembayaran tagihan {no_tagihan} periode {periode} sebesar {jumlah} sudah kami terima pada {tanggal}. Terima kasih!\n\n{usaha}",
+            'vars' => ['periode', 'no_tagihan', 'jumlah', 'tanggal'],
+            'template' => "*PEMBAYARAN DITERIMA*\n\nPelanggan Yth.\nBapak/Ibu *{nama}*\nID Pelanggan: {id_pelanggan}\n\nTerima kasih, pembayaran tagihan internet Anda telah kami terima dengan rincian:\nNo. Tagihan : {no_tagihan}\nPeriode : {periode}\nPaket : {paket}\nJumlah Bayar : *{jumlah}*\nTanggal Bayar : {tanggal}\nStatus : *LUNAS*\n\nSimpan pesan ini sebagai bukti pembayaran.\n\nTerima kasih.\n*{usaha}*\n\n_Pesan ini dikirim otomatis oleh sistem._",
         ],
         'staff_payment' => [
-            'audience' => ['owner', 'admin'], 'label' => 'Pembayaran masuk',
+            'audience' => ['owner', 'admin'], 'label' => 'Pembayaran masuk', 'group' => 'Pegawai',
             'subject' => 'Pembayaran masuk — {nama}',
             'vars' => ['usaha', 'nama', 'periode', 'no_tagihan', 'jumlah', 'petugas'],
-            'template' => "[{usaha}] Pembayaran masuk\n{nama} — {no_tagihan} ({periode})\nJumlah: {jumlah}\nDicatat oleh: {petugas}",
+            'template' => "*PEMBAYARAN MASUK*\n*{usaha}*\n\nPelanggan : {nama}\nNo. Tagihan : {no_tagihan}\nPeriode : {periode}\nJumlah : *{jumlah}*\nDicatat oleh : {petugas}",
         ],
         'staff_deposit_pending' => [
-            'audience' => ['owner', 'admin'], 'label' => 'Setoran kolektor menunggu persetujuan',
+            'audience' => ['owner', 'admin'], 'label' => 'Setoran kolektor menunggu persetujuan', 'group' => 'Pegawai',
             'subject' => 'Setoran menunggu persetujuan — {petugas}',
             'vars' => ['usaha', 'petugas', 'nama', 'jumlah', 'keterangan'],
-            'template' => "[{usaha}] Setoran baru menunggu persetujuan\nDari: {petugas}\nPelanggan/outlet: {nama}\nJumlah: {jumlah}\n{keterangan}",
+            'template' => "*SETORAN MENUNGGU PERSETUJUAN*\n*{usaha}*\n\nDari : {petugas}\nPelanggan/Outlet : {nama}\nJumlah : *{jumlah}*\nKeterangan : {keterangan}\n\nSilakan periksa dan setujui di menu Setoran.",
         ],
         'staff_new_customer' => [
-            'audience' => ['owner', 'admin'], 'label' => 'Pelanggan baru',
+            'audience' => ['owner', 'admin'], 'label' => 'Pelanggan baru', 'group' => 'Pegawai',
             'subject' => 'Pelanggan baru — {nama}',
             'vars' => ['usaha', 'nama', 'layanan', 'paket', 'telepon'],
-            'template' => "[{usaha}] Pelanggan baru\n{nama} ({layanan})\nPaket: {paket}\nHP: {telepon}",
+            'template' => "*PELANGGAN BARU*\n*{usaha}*\n\nNama : {nama}\nLayanan : {layanan}\nPaket : {paket}\nNo. HP : {telepon}",
         ],
         'staff_subscription' => [
-            'audience' => ['owner'], 'label' => 'Langganan NetBill segera berakhir (H-7, H-3, H-1)',
+            'audience' => ['owner'], 'label' => 'Langganan NetBill segera berakhir (H-7, H-3, H-1)', 'group' => 'Pegawai',
             'subject' => 'Langganan NetBill {usaha} segera berakhir',
             'vars' => ['usaha', 'tanggal', 'sisa_hari'],
-            'template' => "[{usaha}] Langganan NetBill berakhir {sisa_hari} ({tanggal}). Perpanjang di menu Langganan NetBill agar aplikasi tetap bisa dipakai.",
+            'template' => "*LANGGANAN NETBILL SEGERA BERAKHIR*\n*{usaha}*\n\nMasa langganan aplikasi berakhir *{sisa_hari}* ({tanggal}).\nPerpanjang di menu Langganan NetBill agar aplikasi tetap bisa dipakai.",
         ],
         'staff_ticket' => [
-            'audience' => ['teknisi'], 'label' => 'Tiket gangguan baru',
+            'audience' => ['teknisi'], 'label' => 'Tiket gangguan baru', 'group' => 'Pegawai',
             'subject' => 'Tiket gangguan — {nama}',
             'vars' => ['usaha', 'nama', 'judul', 'keterangan', 'petugas'],
-            'template' => "[{usaha}] Tiket gangguan baru\nPelanggan: {nama}\nMasalah: {judul}\n{keterangan}\nDibuat oleh: {petugas}",
+            'template' => "*TIKET GANGGUAN BARU*\n*{usaha}*\n\nPelanggan : {nama}\nMasalah : *{judul}*\nKeterangan : {keterangan}\nDibuat oleh : {petugas}\n\nMohon segera ditindaklanjuti.",
         ],
         'staff_installation' => [
-            'audience' => ['teknisi'], 'label' => 'Pemasangan baru',
+            'audience' => ['teknisi'], 'label' => 'Pemasangan baru', 'group' => 'Pegawai',
             'subject' => 'Pemasangan baru — {nama}',
             'vars' => ['usaha', 'nama', 'alamat', 'telepon', 'paket', 'petugas'],
-            'template' => "[{usaha}] Pemasangan baru\nNama: {nama}\nAlamat: {alamat}\nHP: {telepon}\nPaket: {paket}\nDidaftarkan oleh: {petugas}",
+            'template' => "*JADWAL PEMASANGAN BARU*\n*{usaha}*\n\nNama : {nama}\nAlamat : {alamat}\nNo. HP : {telepon}\nPaket : {paket}\nDidaftarkan oleh : {petugas}",
         ],
         'staff_collector_daily' => [
-            'audience' => ['kolektor'], 'label' => 'Daftar tagihan harian kolektor (pagi)',
+            'audience' => ['kolektor'], 'label' => 'Daftar tagihan harian kolektor (pagi)', 'group' => 'Pegawai',
             'subject' => 'Tagihan yang perlu ditagih hari ini',
             'vars' => ['usaha', 'nama', 'jumlah_tagihan', 'total', 'daftar'],
-            'template' => "[{usaha}] Selamat pagi {nama}, ada {jumlah_tagihan} tagihan belum lunas ({total}):\n{daftar}",
+            'template' => "*DAFTAR TAGIHAN HARI INI*\n*{usaha}*\n\nSelamat pagi {nama}, ada *{jumlah_tagihan} tagihan* belum lunas dengan total *{total}*:\n\n{daftar}\n\nSemangat menagih!",
         ],
+    ];
+
+    /** Contoh nilai untuk pratinjau di halaman Template Pesan. */
+    public const SAMPLE = [
+        'nama' => 'Budi Santoso', 'id_pelanggan' => 'PLG-0012', 'paket' => 'Home 20 Mbps', 'alamat' => 'Jl. Melati No. 5 RT 02/03',
+        'telepon' => '081234567890', 'periode' => 'Desember 2026', 'no_tagihan' => 'INV-202612-0012', 'jumlah' => 'Rp 150.000',
+        'jatuh_tempo' => '10 Desember 2026', 'sisa_hari' => 'besok', 'tanggal' => '03 Desember 2026', 'petugas' => 'Andi',
+        'keterangan' => 'Bayar tunai', 'layanan' => 'PPPoE', 'judul' => 'Internet mati sejak pagi', 'jumlah_tagihan' => '3',
+        'total' => 'Rp 450.000', 'daftar' => "• Budi Santoso — Rp 150.000 (Jl. Melati 5)\n• Siti — Rp 150.000 (Jl. Mawar 2)\n• Joko — Rp 150.000 (Gg. Kenanga)",
     ];
 
     public function __construct(private Business $business)
@@ -136,6 +148,8 @@ class Notifier
         return [
             'events' => collect(self::EVENTS)->map(fn () => array_fill_keys(self::CHANNELS, true))->all(),
             'templates' => [],
+            'subjects' => [],
+            'payment_info' => '',
             'due_day' => 10,
         ];
     }
@@ -150,6 +164,49 @@ class Notifier
         $custom = $this->settings()['templates'][$event] ?? null;
 
         return filled($custom) ? $custom : self::EVENTS[$event]['template'];
+    }
+
+    public function subject(string $event): string
+    {
+        $custom = $this->settings()['subjects'][$event] ?? null;
+
+        return filled($custom) ? $custom : self::EVENTS[$event]['subject'];
+    }
+
+    public function isCustom(string $event): bool
+    {
+        $s = $this->settings();
+
+        return filled($s['templates'][$event] ?? null) || filled($s['subjects'][$event] ?? null);
+    }
+
+    /** Semua placeholder yang tersedia untuk satu event. */
+    public static function varsFor(string $event): array
+    {
+        $ev = self::EVENTS[$event];
+
+        return array_values(array_unique($ev['audience'] === 'customer' ? array_merge(self::CUSTOMER_VARS, $ev['vars']) : $ev['vars']));
+    }
+
+    /** Teks cara pembayaran (rekening, e-wallet, dsb.) untuk {info_bayar}. */
+    public function paymentInfo(): string
+    {
+        $info = trim((string) $this->settings()['payment_info']);
+
+        return $info !== '' ? $info : 'Petugas penagihan kami atau langsung ke kantor ' . $this->business->name . '.';
+    }
+
+    /** Variabel data pelanggan yang selalu tersedia di pesan ke pelanggan. */
+    public function customerVars(Customer $customer): array
+    {
+        return [
+            'nama' => $customer->name,
+            'id_pelanggan' => $customer->customer_id ?: '-',
+            'paket' => $customer->product_name ?: '-',
+            'alamat' => $customer->address ?: '-',
+            'telepon' => $customer->phone ?: '-',
+            'info_bayar' => $this->paymentInfo(),
+        ];
     }
 
     /** Kanal yang aktif untuk event ini dan sudah diatur kredensialnya. */
@@ -182,7 +239,7 @@ class Notifier
                 'email' => $customer->email,
             ];
 
-            return $this->queue($event, $vars + ['nama' => $customer->name], [[$customer->name, $targets]], $dedupe);
+            return $this->queue($event, $vars + $this->customerVars($customer), [[$customer->name, $targets]], $dedupe);
         });
     }
 
@@ -220,7 +277,7 @@ class Notifier
         foreach ($recipients as $r) {
             [$name, $targets] = $r;
             $message = self::render($this->template($event), $vars);
-            $subject = self::render(self::EVENTS[$event]['subject'], $vars);
+            $subject = self::render($this->subject($event), $vars);
 
             foreach ($channels as $channel) {
                 $to = trim((string) ($targets[$channel] ?? ''));
