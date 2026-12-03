@@ -33,11 +33,13 @@
 
     <header class="sticky top-0 z-40 bg-white/90 backdrop-blur border-b border-slate-200/70">
         <div class="max-w-lg mx-auto flex items-center gap-3 px-4 h-14">
-            <div class="w-9 h-9 rounded-full bg-theme text-white grid place-items-center font-bold shrink-0">{{ mb_strtoupper(mb_substr($user->name, 0, 1)) }}</div>
-            <div class="min-w-0 flex-1">
-                <div class="text-[11px] text-slate-400 leading-tight truncate">{{ $appSettings['business_name'] ?? config('netbill.name') }}</div>
-                <div class="font-bold text-[15px] leading-tight truncate">Halo, {{ $user->name }}</div>
-            </div>
+            <a href="{{ route('profile.edit') }}" class="flex items-center gap-3 min-w-0 flex-1" title="Profil, nomor WhatsApp & Telegram">
+                <div class="w-9 h-9 rounded-full bg-theme text-white grid place-items-center font-bold shrink-0">{{ mb_strtoupper(mb_substr($user->name, 0, 1)) }}</div>
+                <div class="min-w-0 flex-1">
+                    <div class="text-[11px] text-slate-400 leading-tight truncate">{{ $appSettings['business_name'] ?? config('netbill.name') }}</div>
+                    <div class="font-bold text-[15px] leading-tight truncate">Halo, {{ $user->name }}</div>
+                </div>
+            </a>
             <form method="POST" action="{{ route('logout') }}">
                 @csrf
                 <button class="p-2 -mr-2 rounded-lg text-slate-400 hover:text-rose-600" aria-label="Keluar" title="Keluar">
