@@ -205,6 +205,40 @@ class NotificationTest extends TestCase
         $this->assertSame('sent', NotificationLog::latest('id')->value('status'));
     }
 
+    public function test_whatsapp_via_go_whatsapp_with_basic_auth_and_device(): void
+    {
+        Http::fake(['wa.gowa.test/*' => Http::sequence()
+            ->push(['code' => 'SUCCESS', 'message' => 'Success', 'results' => ['message_id' => 'X1']])
+            ->push(['code' => 'INTERNAL_SERVER_ERROR', 'message' => 'you are not loggin'], 500)]);
+
+        // Tanpa Basic Auth pun boleh disimpan
+        $this->actingAs($this->owner)->put(route('admin.notifications.channel', 'whatsapp'), [
+            'provider' => 'gowa', 'url' => 'https://wa.gowa.test/', 'username' => 'admin', 'token' => 'rahasia-gowa', 'device' => 'hp-kantor',
+        ])->assertSessionHas('success');
+        $this->actingAs($this->owner)->get(route('admin.notifications.index'))
+            ->assertSee('value="admin"', false)->assertSee('hp-kantor')->assertDontSee('rahasia-gowa');
+
+        $this->actingAs($this->owner)->post(route('admin.notifications.test', 'whatsapp'), ['to' => '0812-1111-2222'])->assertSessionHas('success');
+        Http::assertSent(fn (HttpRequest $r) => $r->url() === 'https://wa.gowa.test/send/message'
+            && $r->header('Authorization')[0] === 'Basic ' . base64_encode('admin:rahasia-gowa')
+            && $r->header('X-Device-Id')[0] === 'hp-kantor'
+            && $r['phone'] === '6281211112222@s.whatsapp.net' && str_contains($r['message'], ''));
+        $this->assertSame('sent', NotificationLog::latest('id')->value('status'));
+
+        // Gagal: pesan error server ditampilkan
+        $this->actingAs($this->owner)->post(route('admin.notifications.test', 'whatsapp'), ['to' => '0812-1111-2222'])->assertSessionHas('error');
+        $this->assertStringContainsString('you are not loggin', (string) NotificationLog::latest('id')->value('error'));
+    }
+
+    public function test_go_whatsapp_without_auth_is_allowed(): void
+    {
+        $this->actingAs($this->owner)->put(route('admin.notifications.channel', 'whatsapp'), [
+            'provider' => 'gowa', 'url' => 'http://10.0.0.9:3000',
+        ])->assertSessionHas('success');
+        $this->assertTrue((new \App\Services\Notify\Channels($this->business->fresh()))->ready('whatsapp'));
+        $this->actingAs($this->owner)->put(route('admin.notifications.channel', 'whatsapp'), ['provider' => 'gowa'])->assertSessionHasErrors('url');
+    }
+
     public function test_telegram_bot_setup_and_customer_links_via_start(): void
     {
         $this->actingAs($this->owner)->put(route('admin.notifications.channel', 'telegram'), ['token' => '123:ABC'])
