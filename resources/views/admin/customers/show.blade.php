@@ -62,6 +62,40 @@
                     </div>
                 </dd>
             </div>
+            <div x-data="{ pw: '', open: false }">
+                <dt class="text-xs text-slate-400">Login portal (nomor HP + password)</dt>
+                <dd class="text-xs text-slate-700">
+                    @if(session('portal_password_plain'))
+                        @php
+                            $loginText = "Login Portal Pelanggan " . ($customer->business->name ?? '') . "\n" . route('portal.index')
+                                . "\nNomor HP: " . $customer->phone . "\nPassword: " . session('portal_password_plain') . "\n\nSilakan ganti password setelah masuk.";
+                        @endphp
+                        <div class="mt-1 p-2 rounded-lg bg-emerald-50 text-emerald-800">
+                            Password: <b class="font-mono">{{ session('portal_password_plain') }}</b> (hanya ditampilkan sekali)
+                            @if($wa)<a href="https://wa.me/{{ $wa }}?text={{ rawurlencode($loginText) }}" target="_blank" rel="noopener" class="block mt-1 font-semibold text-emerald-700 hover:underline">Kirim info login via WA →</a>@endif
+                        </div>
+                    @elseif(!$customer->phone)
+                        <span class="text-amber-700">Isi nomor HP pelanggan dulu — nomor HP dipakai sebagai username.</span>
+                    @else
+                        <span class="{{ $customer->portal_password ? 'text-emerald-700 font-semibold' : 'text-slate-500' }}">{{ $customer->portal_password ? 'Password sudah diatur' : 'Belum ada password' }}</span>
+                        <button type="button" @click="open = !open" class="ml-1 text-sky-700 font-semibold hover:underline" x-text="open ? 'Batal' : @js($customer->portal_password ? 'Ganti' : 'Atur password')"></button>
+                    @endif
+                    <form x-show="open" x-cloak action="{{ route('customers.portal.password', $customer) }}" method="POST" class="mt-2 flex gap-1.5">
+                        @csrf @method('PUT')
+                        <input name="portal_password" x-model="pw" required minlength="6" maxlength="100" placeholder="min. 6 karakter" class="flex-1 min-w-0 px-2 py-1.5 rounded-lg border-slate-200 text-xs font-mono">
+                        <button type="button" @click="pw = String(Math.floor(100000 + Math.random() * 900000))" class="px-2 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-600" title="Buat 6 angka acak">Acak</button>
+                        <button class="px-2.5 py-1.5 rounded-lg bg-sky-600 text-white text-xs font-semibold">Simpan</button>
+                    </form>
+                    @error('portal_password')<p class="mt-1 text-rose-600">{{ $message }}</p>@enderror
+                    @if($customer->portal_password && !session('portal_password_plain'))
+                    <form x-show="open" x-cloak action="{{ route('customers.portal.password', $customer) }}" method="POST" class="mt-1" onsubmit="return confirm('Hapus password portal? Pelanggan hanya bisa masuk lewat tautan atau kode WhatsApp.')">
+                        @csrf @method('PUT')
+                        <input type="hidden" name="remove" value="1">
+                        <button class="text-slate-400 hover:text-rose-600 font-semibold">Hapus password</button>
+                    </form>
+                    @endif
+                </dd>
+            </div>
             @endif
             @php $tgLink = $customer->business ?\App\Services\Notify\Notifier::for($customer->business)->telegramLink('c', $customer->id) : null; @endphp
             @if($tgLink)

@@ -202,6 +202,8 @@ Route::post('/telegram/webhook/{business}', \App\Http\Controllers\TelegramWebhoo
 Route::controller(\App\Http\Controllers\PortalController::class)->group(function () {
     Route::get('/portal', 'index')->name('portal.index');
     Route::get('/p/{token}', 'link')->middleware('throttle:30,1')->name('portal.link');
+    Route::post('/portal/login', 'login')->middleware('throttle:20,1')->name('portal.login');
+    Route::put('/portal/password', 'changePassword')->middleware('throttle:10,1')->name('portal.password');
     Route::post('/portal/otp', 'sendOtp')->middleware('throttle:10,1')->name('portal.otp');
     Route::get('/portal/verify', 'verifyForm')->name('portal.verify');
     Route::post('/portal/verify', 'verify')->middleware('throttle:20,1')->name('portal.verify.submit');
@@ -361,6 +363,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     // --- PELANGGAN (Customers) ---
     Route::get('customers/export', [CustomerController::class, 'export'])->name('customers.export');
     Route::post('customers/import', [CustomerController::class, 'import'])->name('customers.import');
+    Route::put('/customers/{customer}/portal-password', [CustomerController::class, 'setPortalPassword'])->name('customers.portal.password');
     Route::post('/customers/{customer}/portal-token', [CustomerController::class, 'resetPortalToken'])->name('customers.portal.reset');
     Route::resource('customers', CustomerController::class);
     Route::get('outlets', [\App\Http\Controllers\Admin\OutletController::class, 'index'])->name('outlets.index');

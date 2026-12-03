@@ -92,6 +92,45 @@ class PortalController extends Controller
         return redirect()->route('portal.index');
     }
 
+    /** Masuk dengan nomor HP (username) + password portal yang diatur admin. */
+    public function login(Request $request)
+    {
+        $request->validate(['phone' => 'required|string|max:30', 'password' => 'required|string|max:100']);
+        $phone = Channels::normalizePhone($request->phone);
+        $key = 'portal-login:' . ($phone ?? 'x') . '|' . $request->ip();
+
+        if (RateLimiter::tooManyAttempts($key, 5)) {
+            return back()->withInput($request->only('phone'))
+                ->withErrors(['phone' => 'Terlalu banyak percobaan. Coba lagi dalam ' . RateLimiter::availableIn($key) . ' detik.']);
+        }
+
+        $ids = $phone ? $this->findByPhone($phone)
+            ->filter(fn (Customer $c) => $c->portal_password && \Illuminate\Support\Facades\Hash::check($request->password, $c->portal_password))
+            ->pluck('id')->all() : [];
+
+        if (!$ids) {
+            RateLimiter::hit($key, 300);
+
+            return back()->withInput($request->only('phone'))->withErrors(['phone' => 'Nomor HP atau password salah. Belum punya password? Minta ke penyedia internet Anda, atau buka tautan dari pesan tagihan.']);
+        }
+
+        RateLimiter::clear($key);
+        $this->signIn($request, $ids);
+
+        return redirect()->route('portal.index');
+    }
+
+    /** Pelanggan mengganti password portalnya sendiri. */
+    public function changePassword(Request $request)
+    {
+        $customer = $this->current($request) ?? abort(403);
+        $request->validate(['password' => 'required|string|min:6|max:100|confirmed'], [], ['password' => 'password baru']);
+
+        $customer->forceFill(['portal_password' => $request->password])->saveQuietly();
+
+        return redirect()->route('portal.index')->with('success', 'Password portal diganti. Gunakan nomor HP & password baru untuk masuk berikutnya.');
+    }
+
     /** Langkah 1: nomor HP → kirim kode OTP. */
     public function sendOtp(Request $request)
     {
@@ -139,7 +178,7 @@ class PortalController extends Controller
         $phone = $request->session()->get('portal_phone');
         $otp = $phone ? Cache::get('portal-otp:' . $phone) : null;
         if (!$otp) {
-            return redirect()->route('portal.index')->withErrors(['phone' => 'Kode sudah kedaluwarsa. Minta kode baru.']);
+            return redirect()->route('portal.index')->withInput(['mode' => 'otp'])->withErrors(['phone' => 'Kode sudah kedaluwarsa. Minta kode baru.']);
         }
 
         if (!hash_equals($otp['hash'], hash('sha256', $request->code))) {
@@ -147,7 +186,7 @@ class PortalController extends Controller
             if ($otp['tries'] >= 5) {
                 Cache::forget('portal-otp:' . $phone);
 
-                return redirect()->route('portal.index')->withErrors(['phone' => 'Kode salah 5 kali. Minta kode baru.']);
+                return redirect()->route('portal.index')->withInput(['mode' => 'otp'])->withErrors(['phone' => 'Kode salah 5 kali. Minta kode baru.']);
             }
             Cache::put('portal-otp:' . $phone, $otp, self::OTP_TTL);
 

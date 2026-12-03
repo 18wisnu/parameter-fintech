@@ -71,6 +71,45 @@ class CustomerPortalTest extends TestCase
         $this->get(route('portal.link', str_repeat('x', 32)))->assertRedirect(route('portal.index'))->assertSessionHas('error');
     }
 
+    public function test_admin_sets_password_and_customer_logs_in_with_phone_and_password(): void
+    {
+        $customer = $this->customer();
+
+        $this->actingAs($this->owner)->put(route('customers.portal.password', $customer), ['portal_password' => '123'])->assertSessionHasErrors('portal_password');
+        $this->actingAs($this->owner)->put(route('customers.portal.password', $customer), ['portal_password' => 'rahasia9'])
+            ->assertSessionHas('portal_password_plain', 'rahasia9');
+        $this->assertNotSame('rahasia9', $customer->fresh()->portal_password); // tersimpan sebagai hash
+        $this->assertArrayNotHasKey('portal_password', $customer->fresh()->toArray());
+        $this->actingAs($this->owner)->get(route('customers.show', $customer))->assertOk()->assertSee('rahasia9'); // sekali, dari flash
+        $this->actingAs($this->owner)->get(route('customers.show', $customer))->assertDontSee('rahasia9');
+        auth()->logout();
+
+        $this->post(route('portal.login'), ['phone' => '081233334444', 'password' => 'salah'])->assertSessionHasErrors('phone');
+        $this->get(route('portal.index'))->assertSee('Masuk');
+        $this->post(route('portal.login'), ['phone' => '+62 812 3333 4444', 'password' => 'rahasia9'])->assertRedirect(route('portal.index'));
+        $this->get(route('portal.index'))->assertOk()->assertSee('Budi')->assertSee('Password portal');
+
+        // Pelanggan mengganti password sendiri
+        $this->put(route('portal.password'), ['password' => 'baru1234', 'password_confirmation' => 'beda'])->assertSessionHasErrors('password');
+        $this->put(route('portal.password'), ['password' => 'baru1234', 'password_confirmation' => 'baru1234'])->assertSessionHas('success');
+        $this->post(route('portal.logout'));
+        $this->post(route('portal.login'), ['phone' => '081233334444', 'password' => 'rahasia9'])->assertSessionHasErrors('phone');
+        $this->post(route('portal.login'), ['phone' => '081233334444', 'password' => 'baru1234'])->assertRedirect(route('portal.index'));
+    }
+
+    public function test_password_login_is_rate_limited_and_ignores_customers_without_password(): void
+    {
+        $this->customer(); // tanpa password
+        for ($i = 0; $i < 5; $i++) {
+            $this->post(route('portal.login'), ['phone' => '081233334444', 'password' => '']);
+            $this->post(route('portal.login'), ['phone' => '081233334444', 'password' => 'apa saja']);
+        }
+        $this->post(route('portal.login'), ['phone' => '081233334444', 'password' => 'x'])
+            ->assertSessionHasErrors('phone');
+        $this->assertStringContainsString('Terlalu banyak', session('errors')->first('phone'));
+        $this->assertNull(session('portal'));
+    }
+
     public function test_regenerated_link_revokes_old_one(): void
     {
         $customer = $this->customer();
