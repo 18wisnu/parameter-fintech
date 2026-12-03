@@ -13,7 +13,7 @@ use RuntimeException;
  */
 class Channels
 {
-    public const WA_PROVIDERS = ['mpwa' => 'MPWA (gateway sendiri)', 'fonnte' => 'Gateway lokal (Fonnte)', 'cloud' => 'WhatsApp Cloud API resmi (Meta)'];
+    public const WA_PROVIDERS = ['mpwa' => 'MPWA (gateway sendiri)', 'wablas' => 'Wablas', 'fonnte' => 'Gateway lokal (Fonnte)', 'cloud' => 'WhatsApp Cloud API resmi (Meta)'];
 
     public const LABELS = ['whatsapp' => 'WhatsApp', 'telegram' => 'Telegram', 'email' => 'Email'];
 
@@ -34,6 +34,7 @@ class Channels
         return match ($channel) {
             'whatsapp' => match ($c['provider'] ?? null) {
                 'mpwa' => filled($c['token'] ?? null) && filled($c['url'] ?? null) && filled($c['sender'] ?? null),
+                'wablas' => filled($c['token'] ?? null) && filled($c['url'] ?? null),
                 'fonnte' => filled($c['token'] ?? null),
                 'cloud' => filled($c['token'] ?? null) && filled($c['phone_number_id'] ?? null) && filled($c['template'] ?? null),
                 default => false,
@@ -91,6 +92,19 @@ class Channels
             $json = $res->json() ?? [];
             if (!$res->successful() || !filter_var($json['status'] ?? false, FILTER_VALIDATE_BOOLEAN)) {
                 throw new RuntimeException('MPWA: ' . ($json['msg'] ?? $json['message'] ?? ('HTTP ' . $res->status())));
+            }
+
+            return;
+        }
+
+        if (($c['provider'] ?? null) === 'wablas') {
+            // Wablas: POST {server}/api/send-message, header Authorization: token (atau token.secret_key)
+            $auth = $c['token'] . (filled($c['secret'] ?? null) ? '.' . $c['secret'] : '');
+            $res = Http::timeout(20)->acceptJson()->withHeaders(['Authorization' => $auth])->asForm()
+                ->post(rtrim($c['url'], '/') . '/api/send-message', ['phone' => $phone, 'message' => $message]);
+            $json = $res->json() ?? [];
+            if (!$res->successful() || !filter_var($json['status'] ?? false, FILTER_VALIDATE_BOOLEAN)) {
+                throw new RuntimeException('Wablas: ' . ($json['message'] ?? $json['msg'] ?? ('HTTP ' . $res->status())));
             }
 
             return;

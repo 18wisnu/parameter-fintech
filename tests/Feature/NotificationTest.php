@@ -185,6 +185,26 @@ class NotificationTest extends TestCase
         $this->actingAs($this->owner)->get(route('admin.notifications.index'))->assertOk()->assertDontSee('key-9');
     }
 
+    public function test_whatsapp_via_wablas_and_test_box_prefills_own_number(): void
+    {
+        Http::fake(['jogja.wablas.test/*' => Http::response(['status' => true, 'message' => 'Message is pending'])]);
+
+        // Sebelum kanal disimpan: petunjuk, bukan form uji
+        $this->actingAs($this->owner)->get(route('admin.notifications.index'))->assertSee('simpan</b> pengaturan WhatsApp', false);
+
+        $this->actingAs($this->owner)->put(route('admin.notifications.channel', 'whatsapp'), [
+            'provider' => 'wablas', 'url' => 'https://jogja.wablas.test', 'token' => 'tok-w', 'secret' => 'sec-w',
+        ])->assertSessionHas('success');
+
+        $this->actingAs($this->owner)->get(route('admin.notifications.index'))
+            ->assertSee('value="0812-1111-2222"', false)->assertDontSee('sec-w')->assertDontSee('tok-w');
+
+        $this->actingAs($this->owner)->post(route('admin.notifications.test', 'whatsapp'), ['to' => '0812-1111-2222'])->assertSessionHas('success');
+        Http::assertSent(fn (HttpRequest $r) => $r->url() === 'https://jogja.wablas.test/api/send-message'
+            && $r->header('Authorization')[0] === 'tok-w.sec-w' && $r['phone'] === '6281211112222');
+        $this->assertSame('sent', NotificationLog::latest('id')->value('status'));
+    }
+
     public function test_telegram_bot_setup_and_customer_links_via_start(): void
     {
         $this->actingAs($this->owner)->put(route('admin.notifications.channel', 'telegram'), ['token' => '123:ABC'])
