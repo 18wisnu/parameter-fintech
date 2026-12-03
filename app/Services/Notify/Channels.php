@@ -13,7 +13,7 @@ use RuntimeException;
  */
 class Channels
 {
-    public const WA_PROVIDERS = ['fonnte' => 'Gateway lokal (Fonnte)', 'cloud' => 'WhatsApp Cloud API resmi (Meta)'];
+    public const WA_PROVIDERS = ['mpwa' => 'MPWA (gateway sendiri)', 'fonnte' => 'Gateway lokal (Fonnte)', 'cloud' => 'WhatsApp Cloud API resmi (Meta)'];
 
     public const LABELS = ['whatsapp' => 'WhatsApp', 'telegram' => 'Telegram', 'email' => 'Email'];
 
@@ -33,6 +33,7 @@ class Channels
 
         return match ($channel) {
             'whatsapp' => match ($c['provider'] ?? null) {
+                'mpwa' => filled($c['token'] ?? null) && filled($c['url'] ?? null) && filled($c['sender'] ?? null),
                 'fonnte' => filled($c['token'] ?? null),
                 'cloud' => filled($c['token'] ?? null) && filled($c['phone_number_id'] ?? null) && filled($c['template'] ?? null),
                 default => false,
@@ -78,6 +79,22 @@ class Channels
     {
         $c = $this->cfg('whatsapp');
         $phone = self::normalizePhone($to) ?? throw new RuntimeException("Nomor WhatsApp tidak valid: {$to}");
+
+        if (($c['provider'] ?? null) === 'mpwa') {
+            // MPWA dipasang sendiri: POST {url}/send-message dengan api_key, sender (nomor perangkat), number, message
+            $res = Http::timeout(20)->acceptJson()->post(rtrim($c['url'], '/') . '/send-message', [
+                'api_key' => $c['token'],
+                'sender' => $c['sender'],
+                'number' => $phone,
+                'message' => $message,
+            ]);
+            $json = $res->json() ?? [];
+            if (!$res->successful() || !filter_var($json['status'] ?? false, FILTER_VALIDATE_BOOLEAN)) {
+                throw new RuntimeException('MPWA: ' . ($json['msg'] ?? $json['message'] ?? ('HTTP ' . $res->status())));
+            }
+
+            return;
+        }
 
         if (($c['provider'] ?? null) === 'fonnte') {
             $res = Http::timeout(20)->withHeaders(['Authorization' => $c['token']])->asForm()

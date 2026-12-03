@@ -160,6 +160,31 @@ class NotificationTest extends TestCase
             && !str_contains($r['template']['components'][0]['parameters'][0]['text'], "\n"));
     }
 
+    public function test_whatsapp_via_mpwa_gateway(): void
+    {
+        Http::fake(['wa.contoh.test/*' => Http::sequence()
+            ->push(['status' => true, 'msg' => 'Message sent successfully!'])
+            ->push(['status' => false, 'msg' => 'Device not connected'])]);
+
+        $this->actingAs($this->owner)->put(route('admin.notifications.channel', 'whatsapp'), [
+            'provider' => 'mpwa', 'url' => 'https://wa.contoh.test/', 'token' => 'key-9', 'sender' => '0812 9999 0000',
+        ])->assertSessionHas('success');
+        $cfg = $this->business->fresh()->notification_channels['whatsapp'];
+        $this->assertSame(['https://wa.contoh.test', '6281299990000'], [$cfg['url'], $cfg['sender']]);
+
+        $this->actingAs($this->owner)->post(route('admin.notifications.test', 'whatsapp'), ['to' => '0812 3333 4444'])->assertSessionHas('success');
+        Http::assertSent(fn (HttpRequest $r) => $r->url() === 'https://wa.contoh.test/send-message'
+            && $r['api_key'] === 'key-9' && $r['sender'] === '6281299990000' && $r['number'] === '6281233334444');
+
+        $this->actingAs($this->owner)->post(route('admin.notifications.test', 'whatsapp'), ['to' => '0812 3333 4444']);
+        $this->assertSame('MPWA: Device not connected', NotificationLog::latest('id')->value('error'));
+
+        // URL wajib untuk MPWA; API key tidak pernah tampil di halaman
+        $this->actingAs($this->owner)->put(route('admin.notifications.channel', 'whatsapp'), ['provider' => 'mpwa', 'token' => 'x', 'sender' => '0812'])
+            ->assertSessionHasErrors('url');
+        $this->actingAs($this->owner)->get(route('admin.notifications.index'))->assertOk()->assertDontSee('key-9');
+    }
+
     public function test_telegram_bot_setup_and_customer_links_via_start(): void
     {
         $this->actingAs($this->owner)->put(route('admin.notifications.channel', 'telegram'), ['token' => '123:ABC'])
