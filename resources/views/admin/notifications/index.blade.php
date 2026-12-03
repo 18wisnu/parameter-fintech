@@ -39,15 +39,20 @@
                 </select>
             </div>
             <p x-show="provider === 'mpwa'" class="text-xs text-slate-500">Buka dashboard MPWA Anda, pastikan perangkat (nomor WA) sudah <b>Connected</b>, lalu salin <b>API Key</b> dari menu profil/API. URL adalah alamat dashboard MPWA, mis. <code>https://wa.domainanda.com</code>.</p>
-            <div x-show="provider === 'mpwa'" x-cloak class="space-y-3">
-                <div><label class="{{ $lbl }}">URL server MPWA</label><input name="url" type="url" value="{{ old('url', $cfg['whatsapp']['url'] ?? '') }}" placeholder="https://wa.domainanda.com" class="{{ $input }}"></div>
-                <div><label class="{{ $lbl }}">Nomor pengirim (perangkat)</label><input name="sender" value="{{ old('sender', $cfg['whatsapp']['sender'] ?? '') }}" placeholder="6281xxxxxxxxx" class="{{ $input }}"></div>
+            <p x-show="provider === 'wablas'" x-cloak class="text-xs text-slate-500">Login ke wablas.com, pastikan perangkat sudah terhubung, lalu salin <b>Token</b> dan <b>Secret Key</b> dari menu Device → Settings. URL server sesuai akun Anda, mis. <code>https://jogja.wablas.com</code> atau <code>https://texas.wablas.com</code>.</p>
+            <div x-show="['mpwa', 'wablas'].includes(provider)" x-cloak class="space-y-3">
+                <div><label class="{{ $lbl }}" x-text="provider === 'wablas' ? 'URL server Wablas' : 'URL server MPWA'">URL server</label><input name="url" type="url" value="{{ old('url', $cfg['whatsapp']['url'] ?? '') }}" placeholder="https://wa.domainanda.com" class="{{ $input }}"></div>
+                <div x-show="provider === 'mpwa'"><label class="{{ $lbl }}">Nomor pengirim (perangkat)</label><input name="sender" value="{{ old('sender', $cfg['whatsapp']['sender'] ?? '') }}" placeholder="6281xxxxxxxxx" class="{{ $input }}"></div>
             </div>
             <p x-show="provider === 'fonnte'" x-cloak class="text-xs text-slate-500">Daftar di fonnte.com, sambungkan nomor WA dengan scan QR, lalu salin <b>Token</b> perangkat. Pakai nomor khusus usaha: kirim massal lewat gateway tidak resmi berisiko diblokir WhatsApp.</p>
             <p x-show="provider === 'cloud'" x-cloak class="text-xs text-slate-500">Dari Meta Business (developers.facebook.com → WhatsApp). Buat template kategori <i>Utility</i> berisi satu variabel <code>@{{1}}</code>, tunggu disetujui, lalu isi namanya di bawah.</p>
             <div>
-                <label class="{{ $lbl }}" x-text="{ cloud: 'Access token (permanen)', fonnte: 'Token Fonnte', mpwa: 'API Key MPWA' }[provider]"></label>
+                <label class="{{ $lbl }}" x-text="{ cloud: 'Access token (permanen)', fonnte: 'Token Fonnte', mpwa: 'API Key MPWA', wablas: 'Token Wablas' }[provider]"></label>
                 <input type="password" name="token" autocomplete="new-password" placeholder="{{ ($cfg['whatsapp']['has_token'] ?? false) ? '•••••••• (kosongkan jika tidak diganti)' : '' }}" class="{{ $input }}">
+            </div>
+            <div x-show="provider === 'wablas'" x-cloak>
+                <label class="{{ $lbl }}">Secret Key Wablas <span class="font-normal text-slate-400">(jika ada)</span></label>
+                <input type="password" name="secret" autocomplete="new-password" placeholder="{{ ($cfg['whatsapp']['has_secret'] ?? false) ? '•••••••• (kosongkan jika tidak diganti)' : '' }}" class="{{ $input }}">
             </div>
             <div x-show="provider === 'cloud'" x-cloak class="space-y-3">
                 <div><label class="{{ $lbl }}">Phone number ID</label><input name="phone_number_id" value="{{ old('phone_number_id', $cfg['whatsapp']['phone_number_id'] ?? '') }}" class="{{ $input }}"></div>
