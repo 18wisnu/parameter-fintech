@@ -81,6 +81,15 @@ class DepositController extends Controller
             return redirect()->route('mobile.home')->with($type === 'warning' ? 'success' : $type, $message);
         }
 
+        if ($business) {
+            \App\Services\Notify\Notifier::for($business)->toStaff('staff_deposit_pending', [
+                'petugas' => Auth::user()->name,
+                'nama' => $customer->name,
+                'jumlah' => \App\Services\Notify\Notifier::rupiah($deposit->amount),
+                'keterangan' => $request->notes ? 'Catatan: ' . $request->notes : '',
+            ], null, "deposit:{$deposit->id}");
+        }
+
         return redirect()->route('mobile.home')->with('success', 'Setoran terkirim, menunggu konfirmasi admin.');
     }
 }

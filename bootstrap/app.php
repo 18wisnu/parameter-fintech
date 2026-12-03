@@ -21,6 +21,8 @@ return Application::configure(basePath: dirname(__DIR__))
             'tenant.role' => \App\Http\Middleware\EnsureTenantRole::class,
             'network' => \App\Http\Middleware\EnsureNetworkEnabled::class,
         ]);
+        // Webhook bot Telegram (diverifikasi lewat secret token di controller)
+        $middleware->validateCsrfTokens(except: ['telegram/webhook/*']);
         // Tambahkan baris ini agar Laravel percaya semua Proxy/Tunnel
         $middleware->trustProxies(at: '*');
     })

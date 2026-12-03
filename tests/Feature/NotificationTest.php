@@ -1,0 +1,244 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Business;
+use App\Models\Customer;
+use App\Models\Invoice;
+use App\Models\NotificationLog;
+use App\Models\User;
+use App\Services\Billing\InvoiceGenerator;
+use App\Services\Finance\Ledger;
+use App\Services\Notify\Notifier;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Request as HttpRequest;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+use Tests\TestCase;
+
+class NotificationTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private User $owner;
+    private Business $business;
+    private array $fonnteReply = ['status' => true];
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->owner = User::factory()->create(['phone' => '0812-1111-2222']);
+        $this->business = Business::registerFor($this->owner, 'RTRW Net');
+        $this->owner->refresh();
+        Http::preventStrayRequests();
+        Http::fake([
+            'api.fonnte.com/*' => fn () => Http::response($this->fonnteReply),
+            'api.telegram.org/*' => Http::response(['ok' => true, 'result' => ['username' => 'rtrw_bot']]),
+            'graph.facebook.com/*' => Http::response(['messages' => [['id' => 'x']]]),
+        ]);
+    }
+
+    private function fonnte(): void
+    {
+        $this->actingAs($this->owner)->put(route('admin.notifications.channel', 'whatsapp'), ['provider' => 'fonnte', 'token' => 'tok-123'])
+            ->assertSessionHas('success');
+        $this->business->refresh();
+    }
+
+    private function customer(array $attrs = []): Customer
+    {
+        $c = new Customer($attrs + ['name' => 'Budi', 'type' => 'pppoe', 'package_fee' => 150000, 'status' => 'active', 'phone' => '081233334444']);
+        $c->business_id = $this->business->id;
+        $c->save();
+
+        return $c;
+    }
+
+    private function member(string $role, array $attrs = []): User
+    {
+        $u = User::factory()->create($attrs);
+        $this->business->users()->attach($u->id, ['role' => $role]);
+
+        return $u;
+    }
+
+    public function test_invoice_and_payment_send_whatsapp_to_customer_and_staff(): void
+    {
+        $this->fonnte();
+        $customer = $this->customer();
+
+        $invoice = (new InvoiceGenerator($this->business))->createFor($customer, now());
+
+        Http::assertSent(fn (HttpRequest $r) => str_contains($r->url(), 'api.fonnte.com')
+            && $r['target'] === '6281233334444'
+            && str_contains($r['message'], 'Halo Budi')
+            && str_contains($r['message'], 'Rp 150.000')
+            && $r->header('Authorization')[0] === 'tok-123');
+        $this->assertSame('sent', NotificationLog::where('event', 'invoice_created')->value('status'));
+
+        Ledger::payInvoice($invoice, 'cash', $this->owner);
+
+        $this->assertSame(1, NotificationLog::where('event', 'payment_received')->where('status', 'sent')->count());
+        $staff = NotificationLog::where('event', 'staff_payment')->first();
+        $this->assertSame('081211112222', preg_replace('/\D/', '', $staff->recipient));
+        $this->assertStringContainsString('Pembayaran masuk', $staff->message);
+        $this->assertStringContainsString('Budi', $staff->message); // {nama} = pelanggan, bukan nama penerima
+    }
+
+    public function test_nothing_is_sent_when_channel_not_configured_or_event_disabled(): void
+    {
+        $customer = $this->customer();
+        (new InvoiceGenerator($this->business))->createFor($customer, now());
+        $this->assertSame(0, NotificationLog::count());
+
+        $this->fonnte();
+        $this->actingAs($this->owner)->put(route('admin.notifications.events'), ['events' => ['payment_received' => ['whatsapp' => 1]]])
+            ->assertSessionHas('success');
+
+        $invoice = (new InvoiceGenerator($this->business->fresh()))->createFor($customer, now()->addMonth());
+        $this->assertSame(0, NotificationLog::where('event', 'invoice_created')->count()); // dimatikan
+        Ledger::payInvoice($invoice, 'cash', $this->owner);
+        $this->assertSame(1, NotificationLog::where('event', 'payment_received')->count());
+    }
+
+    public function test_custom_template_is_used(): void
+    {
+        $this->fonnte();
+        $events = collect(Notifier::EVENTS)->map(fn () => ['whatsapp' => 1])->all();
+        $this->actingAs($this->owner)->put(route('admin.notifications.events'), [
+            'events' => $events,
+            'templates' => ['invoice_created' => 'Yth {nama}, tagihan {jumlah}. Transfer ke BCA 123.'],
+        ]);
+
+        (new InvoiceGenerator($this->business->fresh()))->createFor($this->customer(), now());
+        $this->assertSame('Yth Budi, tagihan Rp 150.000. Transfer ke BCA 123.', NotificationLog::value('message'));
+    }
+
+    public function test_failed_send_is_logged_and_does_not_break_billing(): void
+    {
+        $this->fonnteReply = ['status' => false, 'reason' => 'device disconnected'];
+        $this->fonnte();
+
+        $invoice = (new InvoiceGenerator($this->business))->createFor($this->customer(), now());
+
+        $this->assertNotNull($invoice);
+        $log = NotificationLog::first();
+        $this->assertSame('failed', $log->status);
+        $this->assertStringContainsString('device disconnected', $log->error);
+    }
+
+    public function test_whatsapp_cloud_api_uses_approved_template(): void
+    {
+        $this->actingAs($this->owner)->put(route('admin.notifications.channel', 'whatsapp'), [
+            'provider' => 'cloud', 'token' => 'EAAG', 'phone_number_id' => '1098', 'template' => 'notifikasi', 'language' => 'id',
+        ])->assertSessionHas('success');
+
+        $this->actingAs($this->owner)->post(route('admin.notifications.test', 'whatsapp'), ['to' => '0812 3333 4444'])->assertSessionHas('success');
+
+        Http::assertSent(fn (HttpRequest $r) => str_contains($r->url(), 'graph.facebook.com/v21.0/1098/messages')
+            && $r['to'] === '6281233334444'
+            && $r['template']['name'] === 'notifikasi'
+            && !str_contains($r['template']['components'][0]['parameters'][0]['text'], "\n"));
+    }
+
+    public function test_telegram_bot_setup_and_customer_links_via_start(): void
+    {
+        $this->actingAs($this->owner)->put(route('admin.notifications.channel', 'telegram'), ['token' => '123:ABC'])
+            ->assertSessionHas('success');
+        Http::assertSent(fn (HttpRequest $r) => str_contains($r->url(), '/bot123:ABC/setWebhook')
+            && $r['url'] === route('telegram.webhook', $this->business));
+
+        $this->business->refresh();
+        $secret = $this->business->notification_channels['telegram']['secret'];
+        $customer = $this->customer();
+        $param = Notifier::for($this->business)->telegramStartParam('c', $customer->id);
+
+        // Secret salah ditolak
+        $this->postJson(route('telegram.webhook', $this->business), ['message' => ['chat' => ['id' => 555], 'text' => "/start {$param}"]])
+            ->assertForbidden();
+
+        // Kode dipalsukan tidak menghubungkan
+        $this->postJson(route('telegram.webhook', $this->business), ['message' => ['chat' => ['id' => 555], 'text' => '/start c' . $customer->id . '_0000000000000000']],
+            ['X-Telegram-Bot-Api-Secret-Token' => $secret])->assertOk();
+        $this->assertNull($customer->fresh()->telegram_chat_id);
+
+        $this->postJson(route('telegram.webhook', $this->business), ['message' => ['chat' => ['id' => 555], 'text' => "/start {$param}"]],
+            ['X-Telegram-Bot-Api-Secret-Token' => $secret])->assertOk();
+        $this->assertSame('555', $customer->fresh()->telegram_chat_id);
+
+        // Halaman pelanggan menampilkan status, tagihan dikirim ke Telegram
+        $this->actingAs($this->owner)->get(route('customers.show', $customer))->assertSee('Terhubung');
+        (new InvoiceGenerator($this->business))->createFor($customer->fresh(), now());
+        $this->assertSame(1, NotificationLog::where('channel', 'telegram')->where('recipient', '555')->where('status', 'sent')->count());
+
+        // Pegawai menghubungkan dari Profil
+        $staffParam = Notifier::for($this->business)->telegramStartParam('u', $this->owner->id);
+        $this->actingAs($this->owner)->get(route('profile.edit'))->assertSee('Hubungkan Telegram');
+        $this->postJson(route('telegram.webhook', $this->business), ['message' => ['chat' => ['id' => 777], 'text' => "/start {$staffParam}"]],
+            ['X-Telegram-Bot-Api-Secret-Token' => $secret])->assertOk();
+        $this->assertSame('777', DB::table('business_user')->where('business_id', $this->business->id)->where('user_id', $this->owner->id)->value('telegram_chat_id'));
+    }
+
+    public function test_daily_reminders_are_sent_once_per_offset(): void
+    {
+        $this->fonnte();
+        $collector = $this->member('kolektor', ['phone' => '085799998888']);
+        $customer = $this->customer(['due_date' => now('Asia/Jakarta')->addDays(3)->toDateString(), 'collector_id' => $collector->id]);
+        (new InvoiceGenerator($this->business))->createFor($customer, now());
+
+        $this->artisan('notifications:daily')->assertSuccessful();
+        $this->artisan('notifications:daily')->assertSuccessful(); // dijalankan ulang: tidak dobel
+
+        $reminders = NotificationLog::where('event', 'due_reminder')->get();
+        $this->assertCount(1, $reminders);
+        $this->assertStringContainsString('dalam 3 hari', $reminders->first()->message);
+
+        $daily = NotificationLog::where('event', 'staff_collector_daily')->get();
+        $this->assertCount(1, $daily);
+        $this->assertSame('085799998888', $daily->first()->recipient);
+        $this->assertStringContainsString('Budi — Rp 150.000', $daily->first()->message);
+    }
+
+    public function test_subscription_expiry_reminder_goes_to_owner_only(): void
+    {
+        $this->fonnte();
+        $this->member('admin', ['phone' => '081300001111']);
+        $this->business->forceFill(['trial_ends_at' => now('Asia/Jakarta')->addDays(7)->toDateString()])->save();
+
+        $this->artisan('notifications:daily')->assertSuccessful();
+
+        $logs = NotificationLog::where('event', 'staff_subscription')->get();
+        $this->assertCount(1, $logs);
+        $this->assertSame('0812-1111-2222', $logs->first()->recipient);
+    }
+
+    public function test_admin_manages_events_but_not_credentials_and_secrets_never_reach_page(): void
+    {
+        $this->fonnte();
+        $admin = $this->member('admin');
+        $admin->switchBusiness($this->business);
+
+        $this->actingAs($admin)->get(route('admin.notifications.index'))->assertOk()
+            ->assertSee('Kapan dikirim')->assertDontSee('tok-123')->assertDontSee('Simpan WhatsApp');
+        $this->actingAs($admin)->put(route('admin.notifications.channel', 'whatsapp'), ['provider' => 'fonnte', 'token' => 'curian'])->assertForbidden();
+        $this->actingAs($admin)->put(route('admin.notifications.events'), ['events' => []])->assertSessionHas('success');
+
+        $this->actingAs($this->owner)->get(route('admin.notifications.index'))->assertOk()
+            ->assertSee('Simpan WhatsApp')->assertDontSee('tok-123');
+
+        // Token tersimpan terenkripsi, dan mengosongkan kolom token tidak menghapusnya
+        $this->assertStringNotContainsString('tok-123', (string) DB::table('businesses')->where('id', $this->business->id)->value('notification_channels'));
+        $this->actingAs($this->owner)->put(route('admin.notifications.channel', 'whatsapp'), ['provider' => 'fonnte', 'token' => ''])->assertSessionHas('success');
+        $this->assertSame('tok-123', $this->business->fresh()->notification_channels['whatsapp']['token']);
+    }
+
+    public function test_staff_can_save_whatsapp_number_in_profile(): void
+    {
+        $this->actingAs($this->owner)->patch(route('profile.update'), ['name' => $this->owner->name, 'email' => $this->owner->email, 'phone' => '0857 1234 5678'])
+            ->assertSessionHasNoErrors();
+        $this->assertSame('0857 1234 5678', $this->owner->fresh()->phone);
+        $this->assertSame('6285712345678', \App\Services\Notify\Channels::normalizePhone('0857 1234 5678'));
+        $this->assertSame('6285712345678', \App\Services\Notify\Channels::normalizePhone('+62 857-1234-5678'));
+        $this->assertNull(\App\Services\Notify\Channels::normalizePhone('123'));
+    }
+}

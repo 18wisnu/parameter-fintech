@@ -58,6 +58,14 @@ class InstallationController extends NetworkController
 
         $result = $this->client()->post('/v1/installations', array_filter($data, fn ($v) => $v !== null && $v !== ''));
 
+        \App\Services\Notify\Notifier::current()?->toStaff('staff_installation', [
+            'nama' => $data['fullname'],
+            'alamat' => $data['address'] ?? '-',
+            'telepon' => $data['phone'] ?? '-',
+            'paket' => self::TYPES[$data['service_type']] ?? $data['service_type'],
+            'petugas' => auth()->user()->name,
+        ], null, 'installation:' . ($result['id'] ?? uniqid()));
+
         return redirect()->route('network.installations.show', $result['id'])
             ->with('success', 'Pengajuan pemasangan untuk ' . $data['fullname'] . ' tercatat. Aktifkan instalasi setelah teknisi selesai memasang.');
     }

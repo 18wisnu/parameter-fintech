@@ -37,6 +37,7 @@ class Business extends Model
     protected $hidden = [
         'mixradius_api_key',
         'mixradius_api_secret',
+        'notification_channels',
     ];
 
     protected $casts = [
@@ -49,6 +50,8 @@ class Business extends Model
         'subscription_ends_at' => 'date',
         'suspended_at' => 'datetime',
         'deletion_scheduled_at' => 'datetime',
+        'notification_channels' => 'encrypted:array', // kredensial WhatsApp / Telegram / SMTP
+        'notification_settings' => 'array',
     ];
 
     /** Masa tunggu sebelum usaha yang diminta dihapus benar-benar dihapus permanen (hari). */

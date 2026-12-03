@@ -47,6 +47,13 @@
             @endif
         </div>
 
+        <div>
+            <x-input-label for="phone" value="Nomor WhatsApp" />
+            <x-text-input id="phone" name="phone" type="tel" class="mt-1 block w-full" :value="old('phone', $user->phone)" placeholder="08xxxxxxxxxx" autocomplete="tel" />
+            <p class="mt-1 text-xs text-gray-500">Untuk menerima notifikasi pekerjaan lewat WhatsApp.</p>
+            <x-input-error class="mt-2" :messages="$errors->get('phone')" />
+        </div>
+
         <div class="flex items-center gap-4">
             <x-primary-button>{{ __('Save') }}</x-primary-button>
 
@@ -61,4 +68,25 @@
             @endif
         </div>
     </form>
+
+    @php
+        $tgBusiness = $user->currentBusiness;
+        $tgLink = $tgBusiness ? \App\Services\Notify\Notifier::for($tgBusiness)->telegramLink('u', $user->id) : null;
+        $tgChat = $tgBusiness ? \Illuminate\Support\Facades\DB::table('business_user')->where('business_id', $tgBusiness->id)->where('user_id', $user->id)->value('telegram_chat_id') : null;
+    @endphp
+    @if($tgLink)
+    <div class="mt-8 pt-6 border-t border-gray-100">
+        <h3 class="text-sm font-semibold text-gray-900">Telegram — {{ $tgBusiness->name }}</h3>
+        @if($tgChat)
+            <p class="mt-1 text-sm text-gray-600">Sudah terhubung. Notifikasi pekerjaan usaha ini dikirim ke Telegram Anda.</p>
+            <form method="post" action="{{ route('profile.telegram.disconnect') }}" class="mt-2">
+                @csrf
+                <button class="text-sm font-semibold text-rose-600">Putuskan</button>
+            </form>
+        @else
+            <p class="mt-1 text-sm text-gray-600">Buka tautan ini di HP yang ada Telegram-nya, lalu tekan <b>Start</b>.</p>
+            <a href="{{ $tgLink }}" target="_blank" rel="noopener" class="inline-block mt-2 px-4 py-2 rounded-lg bg-sky-600 text-white text-sm font-semibold">Hubungkan Telegram</a>
+        @endif
+    </div>
+    @endif
 </section>

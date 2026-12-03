@@ -77,6 +77,7 @@
             ['admin.users.index', 'admin.users.*', 'Data Pegawai', $isManager && $f('staff_data')],
             ['subscription.index', 'subscription.*', 'Langganan NetBill', $isManager],
             ['admin.mixradius.edit', 'admin.mixradius.*', 'API Integrasi', $isOwner],
+            ['admin.notifications.index', 'admin.notifications.*', 'Notifikasi', $isManager],
             ['admin.audit.index', 'admin.audit.*', 'Jejak Audit', $isManager],
             ['admin.logs.index', 'admin.logs.*', 'Log Sistem', $isManager],
             ['admin.system.index', 'admin.system.*', 'Update Sistem', $isOwner],

@@ -50,6 +50,13 @@ class TicketController extends NetworkController
 
         $result = $this->client()->post('/v1/tickets', array_filter($data));
 
+        \App\Services\Notify\Notifier::current()?->toStaff('staff_ticket', [
+            'nama' => $customer->name,
+            'judul' => $data['subject'],
+            'keterangan' => \Illuminate\Support\Str::limit((string) ($data['description'] ?? ''), 300),
+            'petugas' => auth()->user()->name,
+        ], null, 'ticket:' . ($result['ticket_id'] ?? uniqid()));
+
         return redirect()->route('network.tickets.show', $result['ticket_id'])
             ->with('success', 'Tiket ' . ($result['ticket_code'] ?? '') . ' dibuat.');
     }

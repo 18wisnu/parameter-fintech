@@ -63,6 +63,14 @@ class Ledger
             ]);
         });
 
+        // Notifikasi lunas ke pelanggan & pembayaran masuk ke pemilik/admin
+        if ($invoice->customer && ($business = \App\Models\Business::find($invoice->business_id))) {
+            $notifier = \App\Services\Notify\Notifier::for($business);
+            $vars = $notifier->invoiceVars($invoice) + ['tanggal' => now()->locale('id')->translatedFormat('d F Y')];
+            $notifier->toCustomer('payment_received', $invoice->customer, $vars, "paid:{$invoice->id}");
+            $notifier->toStaff('staff_payment', $vars + ['petugas' => $deposit?->user?->name ?? $by?->name ?? '-'], null, "paid-staff:{$invoice->id}");
+        }
+
         $label = $deposit ? 'Setoran kolektor: ' . ($deposit->user->name ?? '-') : 'Dibayar via admin: ' . ($by->name ?? '-');
 
         return ServiceRenewal::afterPaid($invoice->fresh(), $method === 'transfer' ? 'bank_transfer' : 'cash', $label);

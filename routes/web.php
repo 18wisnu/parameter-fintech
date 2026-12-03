@@ -196,6 +196,7 @@ Route::get('/', function () {
     ]);
 });
 
+Route::post('/telegram/webhook/{business}', \App\Http\Controllers\TelegramWebhookController::class)->name('telegram.webhook');
 Route::get('/auth/google', [SocialiteController::class, 'redirect'])->name('auth.google');
 Route::get('/auth/google/callback', [SocialiteController::class, 'callback']);
 
@@ -246,6 +247,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     // --- PROFILE ---
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
+    Route::post('/profile/telegram/disconnect', [\App\Http\Controllers\Admin\NotificationSettingsController::class, 'disconnectTelegram'])->name('profile.telegram.disconnect');
     Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
 
     // --- NOTIFIKASI ---
@@ -323,6 +325,12 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::put('/admin/users/{user}/update-role', [UserController::class, 'updateRole'])->name('admin.users.updateRole');
     Route::delete('/admin/users/{user}', [UserController::class, 'destroy'])->name('admin.users.destroy');
     Route::delete('/admin/invitations/{invitation}', [\App\Http\Controllers\Admin\InvitationController::class, 'cancel'])->name('admin.invitations.cancel');
+
+    // --- NOTIFIKASI (WhatsApp / Telegram / Email); kredensial kanal dicek khusus pemilik di controller ---
+    Route::get('/settings/notifications', [\App\Http\Controllers\Admin\NotificationSettingsController::class, 'index'])->name('admin.notifications.index');
+    Route::put('/settings/notifications/events', [\App\Http\Controllers\Admin\NotificationSettingsController::class, 'updateEvents'])->name('admin.notifications.events');
+    Route::put('/settings/notifications/channels/{channel}', [\App\Http\Controllers\Admin\NotificationSettingsController::class, 'updateChannel'])->name('admin.notifications.channel');
+    Route::post('/settings/notifications/test/{channel}', [\App\Http\Controllers\Admin\NotificationSettingsController::class, 'test'])->name('admin.notifications.test');
     
     // --- MANAJEMEN GAJI (Payroll) ---
     Route::get('/salaries', [AdminSalaryController::class, 'index'])->name('admin.salaries.index');

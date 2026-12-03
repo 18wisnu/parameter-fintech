@@ -1,0 +1,162 @@
+<?php
+
+namespace App\Services\Notify;
+
+use App\Models\Business;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Mail;
+use RuntimeException;
+
+/**
+ * Pengirim per kanal. Kredensial diambil dari businesses.notification_channels (terenkripsi).
+ * Setiap metode melempar RuntimeException berisi alasan yang bisa dibaca pemilik usaha.
+ */
+class Channels
+{
+    public const WA_PROVIDERS = ['fonnte' => 'Gateway lokal (Fonnte)', 'cloud' => 'WhatsApp Cloud API resmi (Meta)'];
+
+    public const LABELS = ['whatsapp' => 'WhatsApp', 'telegram' => 'Telegram', 'email' => 'Email'];
+
+    public function __construct(private Business $business)
+    {
+    }
+
+    private function cfg(string $channel): array
+    {
+        return (array) (($this->business->notification_channels ?? [])[$channel] ?? []);
+    }
+
+    /** Kanal sudah diisi kredensialnya? */
+    public function ready(string $channel): bool
+    {
+        $c = $this->cfg($channel);
+
+        return match ($channel) {
+            'whatsapp' => match ($c['provider'] ?? null) {
+                'fonnte' => filled($c['token'] ?? null),
+                'cloud' => filled($c['token'] ?? null) && filled($c['phone_number_id'] ?? null) && filled($c['template'] ?? null),
+                default => false,
+            },
+            'telegram' => filled($c['token'] ?? null),
+            'email' => filled($c['host'] ?? null) && filled($c['from_address'] ?? null),
+            default => false,
+        };
+    }
+
+    public function send(string $channel, string $to, string $message, ?string $subject = null): void
+    {
+        if (!$this->ready($channel)) {
+            throw new RuntimeException(self::LABELS[$channel] . ' belum diatur.');
+        }
+
+        match ($channel) {
+            'whatsapp' => $this->whatsapp($to, $message),
+            'telegram' => $this->telegram($to, $message),
+            'email' => $this->email($to, $subject ?: $this->business->name, $message),
+        };
+    }
+
+    // ---------------- WhatsApp ----------------
+
+    /** 08xx / +62 8xx / 8xx → 628xx. Null bila bukan nomor yang masuk akal. */
+    public static function normalizePhone(?string $phone): ?string
+    {
+        $digits = preg_replace('/\D+/', '', (string) $phone);
+        if ($digits === '') {
+            return null;
+        }
+        if (str_starts_with($digits, '0')) {
+            $digits = '62' . substr($digits, 1);
+        } elseif (str_starts_with($digits, '8')) {
+            $digits = '62' . $digits;
+        }
+
+        return strlen($digits) >= 10 && strlen($digits) <= 15 ? $digits : null;
+    }
+
+    private function whatsapp(string $to, string $message): void
+    {
+        $c = $this->cfg('whatsapp');
+        $phone = self::normalizePhone($to) ?? throw new RuntimeException("Nomor WhatsApp tidak valid: {$to}");
+
+        if (($c['provider'] ?? null) === 'fonnte') {
+            $res = Http::timeout(20)->withHeaders(['Authorization' => $c['token']])->asForm()
+                ->post('https://api.fonnte.com/send', ['target' => $phone, 'message' => $message, 'countryCode' => '62']);
+            $json = $res->json() ?? [];
+            if (!$res->successful() || !($json['status'] ?? false)) {
+                throw new RuntimeException('Fonnte: ' . ($json['reason'] ?? $json['detail'] ?? ('HTTP ' . $res->status())));
+            }
+
+            return;
+        }
+
+        // Cloud API resmi: pesan yang dimulai usaha wajib memakai template yang sudah disetujui Meta.
+        // Template berisi satu variabel {{1}} = isi pesan. Meta menolak baris baru di variabel, jadi dirapikan.
+        $text = trim(preg_replace('/\s*\n+\s*/', ' — ', $message));
+        $res = Http::timeout(20)->withToken($c['token'])
+            ->post('https://graph.facebook.com/v21.0/' . rawurlencode($c['phone_number_id']) . '/messages', [
+                'messaging_product' => 'whatsapp',
+                'to' => $phone,
+                'type' => 'template',
+                'template' => [
+                    'name' => $c['template'],
+                    'language' => ['code' => $c['language'] ?? 'id'],
+                    'components' => [['type' => 'body', 'parameters' => [['type' => 'text', 'text' => mb_substr($text, 0, 1000)]]]],
+                ],
+            ]);
+        if (!$res->successful()) {
+            throw new RuntimeException('WhatsApp Cloud API: ' . ($res->json('error.message') ?? ('HTTP ' . $res->status())));
+        }
+    }
+
+    // ---------------- Telegram ----------------
+
+    private function telegramApi(string $method, array $payload = []): array
+    {
+        $token = $this->cfg('telegram')['token'] ?? '';
+        $res = Http::timeout(20)->post("https://api.telegram.org/bot{$token}/{$method}", $payload);
+        $json = $res->json() ?? [];
+        if (!($json['ok'] ?? false)) {
+            throw new RuntimeException('Telegram: ' . ($json['description'] ?? ('HTTP ' . $res->status())));
+        }
+
+        return $json;
+    }
+
+    private function telegram(string $chatId, string $message): void
+    {
+        $this->telegramApi('sendMessage', ['chat_id' => $chatId, 'text' => $message, 'disable_web_page_preview' => true]);
+    }
+
+    /** Cek token bot & pasang webhook supaya tombol "Hubungkan Telegram" bekerja. Mengembalikan username bot. */
+    public function setupTelegram(string $webhookUrl, string $secret): string
+    {
+        $me = $this->telegramApi('getMe');
+        $this->telegramApi('setWebhook', ['url' => $webhookUrl, 'secret_token' => $secret, 'allowed_updates' => ['message']]);
+
+        return $me['result']['username'] ?? '';
+    }
+
+    // ---------------- Email ----------------
+
+    private function email(string $to, string $subject, string $message): void
+    {
+        $c = $this->cfg('email');
+
+        try {
+            Mail::build([
+                'transport' => 'smtp',
+                'host' => $c['host'],
+                'port' => (int) ($c['port'] ?? 587),
+                'encryption' => ($c['encryption'] ?? 'tls') ?: null,
+                'username' => $c['username'] ?? null,
+                'password' => $c['password'] ?? null,
+                'timeout' => 20,
+            ])->raw($message, function ($m) use ($c, $to, $subject) {
+                $m->to($to)->subject($subject)->from($c['from_address'], $c['from_name'] ?? $this->business->name);
+            });
+        } catch (\Throwable $e) {
+            throw new RuntimeException('Email: ' . $e->getMessage());
+        }
+    }
+}

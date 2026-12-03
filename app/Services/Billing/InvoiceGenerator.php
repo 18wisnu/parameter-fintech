@@ -83,7 +83,7 @@ class InvoiceGenerator
             return null;
         }
 
-        return DB::transaction(function () use ($customer, $period, $calc) {
+        $invoice = DB::transaction(function () use ($customer, $period, $calc) {
             $invoice = new Invoice([
                 'customer_id' => $customer->id,
                 'invoice_number' => 'INV-' . $period->format('Ym') . '-' . str_pad((string) $customer->id, 4, '0', STR_PAD_LEFT),
@@ -101,6 +101,11 @@ class InvoiceGenerator
 
             return $invoice;
         });
+
+        $notifier = \App\Services\Notify\Notifier::for($this->business);
+        $notifier->toCustomer('invoice_created', $customer, $notifier->invoiceVars($invoice), "invoice:{$invoice->id}");
+
+        return $invoice;
     }
 
     /**
