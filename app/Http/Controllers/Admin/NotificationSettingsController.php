@@ -37,7 +37,7 @@ class NotificationSettingsController extends Controller
 
         // Rahasia tidak pernah dikirim ke halaman; hanya status "sudah diisi"
         $masked = [
-            'whatsapp' => Arr::only($cfg['whatsapp'] ?? [], ['provider', 'phone_number_id', 'template', 'language']) + ['has_token' => filled($cfg['whatsapp']['token'] ?? null)],
+            'whatsapp' => Arr::only($cfg['whatsapp'] ?? [], ['provider', 'url', 'sender', 'phone_number_id', 'template', 'language']) + ['has_token' => filled($cfg['whatsapp']['token'] ?? null)],
             'telegram' => ['username' => $cfg['telegram']['username'] ?? null, 'has_token' => filled($cfg['telegram']['token'] ?? null)],
             'email' => Arr::only($cfg['email'] ?? [], ['host', 'port', 'encryption', 'username', 'from_address', 'from_name']) + ['has_password' => filled($cfg['email']['password'] ?? null)],
         ];
@@ -78,6 +78,8 @@ class NotificationSettingsController extends Controller
             $data = $request->validate([
                 'provider' => 'required|in:' . implode(',', array_keys(Channels::WA_PROVIDERS)),
                 'token' => 'nullable|string|max:1000',
+                'url' => 'required_if:provider,mpwa|nullable|url:http,https|max:255',
+                'sender' => 'required_if:provider,mpwa|nullable|string|max:20',
                 'phone_number_id' => 'required_if:provider,cloud|nullable|string|max:64',
                 'template' => 'required_if:provider,cloud|nullable|string|max:100',
                 'language' => 'nullable|string|max:10',
@@ -85,12 +87,17 @@ class NotificationSettingsController extends Controller
             $new = [
                 'provider' => $data['provider'],
                 'token' => $keep('token'),
+                'url' => filled($data['url'] ?? null) ? rtrim(trim($data['url']), '/') : null,
+                'sender' => Channels::normalizePhone($data['sender'] ?? null),
                 'phone_number_id' => $data['phone_number_id'] ?? null,
                 'template' => $data['template'] ?? null,
                 'language' => ($data['language'] ?? null) ?: 'id',
             ];
             if (blank($new['token'])) {
-                return back()->withInput()->withErrors(['token' => 'Token WhatsApp wajib diisi.']);
+                return back()->withInput()->withErrors(['token' => 'Token / API key WhatsApp wajib diisi.']);
+            }
+            if ($new['provider'] === 'mpwa' && !$new['sender']) {
+                return back()->withInput()->withErrors(['sender' => 'Nomor pengirim MPWA tidak valid.']);
             }
         } elseif ($channel === 'telegram') {
             $request->validate(['token' => 'nullable|string|max:200']);
