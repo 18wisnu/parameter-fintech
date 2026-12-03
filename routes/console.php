@@ -25,3 +25,10 @@ if (config('mixradius.auto_sync')) {
 
 // Usaha yang diminta dihapus: hapus permanen setelah masa tunggu 30 hari lewat
 \Illuminate\Support\Facades\Schedule::command('netbill:purge-businesses')->dailyAt('02:30')->withoutOverlapping();
+
+// Notifikasi pagi: pengingat jatuh tempo, daftar tagihan kolektor, pengingat langganan NetBill
+\Illuminate\Support\Facades\Schedule::command('notifications:daily')->dailyAt('08:00')->timezone('Asia/Jakarta')->withoutOverlapping();
+
+// Kirim antrean notifikasi (WhatsApp/Telegram/Email) tiap menit tanpa worker terpisah
+\Illuminate\Support\Facades\Schedule::command('queue:work --stop-when-empty --max-time=50 --tries=1')
+    ->everyMinute()->withoutOverlapping(5)->runInBackground();

@@ -46,6 +46,21 @@
                 </dd>
             </div>
             <div><dt class="text-xs text-slate-400">Email</dt><dd class="text-slate-700 break-all">{{ $customer->email ?: '—' }}</dd></div>
+            @php $tgLink = $customer->business ? \App\Services\Notify\Notifier::for($customer->business)->telegramLink('c', $customer->id) : null; @endphp
+            @if($tgLink)
+            <div x-data="{ copied: false }">
+                <dt class="text-xs text-slate-400">Telegram</dt>
+                <dd class="text-slate-700">
+                    @if($customer->telegram_chat_id)
+                        <span class="text-emerald-700 text-xs font-semibold">Terhubung</span>
+                    @else
+                        <span class="text-xs text-slate-500">Belum terhubung</span>
+                        <button type="button" @click="navigator.clipboard.writeText(@js($tgLink)); copied = true" class="ml-1 text-sky-700 text-xs font-semibold hover:underline" x-text="copied ? 'Tautan disalin' : 'Salin tautan'"></button>
+                        @if($wa)<a href="https://wa.me/{{ $wa }}?text={{ rawurlencode('Hubungkan notifikasi tagihan ' . $customer->business->name . ' ke Telegram Anda: ' . $tgLink) }}" target="_blank" rel="noopener" class="ml-1 text-emerald-600 text-xs font-semibold hover:underline">Kirim via WA</a>@endif
+                    @endif
+                </dd>
+            </div>
+            @endif
             <div>
                 <dt class="text-xs text-slate-400">Alamat</dt>
                 <dd class="text-slate-700">{{ $customer->address ?: '—' }}

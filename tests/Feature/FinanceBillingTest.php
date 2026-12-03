@@ -160,8 +160,8 @@ class FinanceBillingTest extends TestCase
 
         Http::fake([
             'panel.test/api/v1/services*' => Http::response(['success' => true, 'data' => ['items' => [
-                ['service_id' => 11, 'username' => 'c1', 'customer_code' => 'C1', 'service_type' => 'ppp', 'status' => 'active', 'expiry_date' => '2026-12-05', 'product' => ['price' => 150000]],
-                ['service_id' => 12, 'username' => 'c2', 'customer_code' => 'C2', 'service_type' => 'ppp', 'status' => 'suspended', 'expiry_date' => '2026-11-10', 'product' => ['price' => 150000]],
+                ['service_id' => 11, 'username' => 'c1', 'customer_code' => 'C1', 'service_type' => 'ppp', 'status' => 'active', 'expiry_date' => now()->addMonthNoOverflow()->startOfMonth()->addDays(4)->toDateString(), 'product' => ['price' => 150000]],
+                ['service_id' => 12, 'username' => 'c2', 'customer_code' => 'C2', 'service_type' => 'ppp', 'status' => 'suspended', 'expiry_date' => now()->subMonthNoOverflow()->startOfMonth()->addDays(9)->toDateString(), 'product' => ['price' => 150000]],
             ], 'total_pages' => 1]]),
             'panel.test/api/v1/customers*' => Http::response(['success' => true, 'data' => ['items' => [
                 ['id' => 1, 'customer_code' => 'C1', 'fullname' => 'Sudah Bayar', 'status' => 'active'],

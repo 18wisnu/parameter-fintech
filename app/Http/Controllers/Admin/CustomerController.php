@@ -152,6 +152,12 @@ class CustomerController extends Controller
         foreach (User::inCurrentBusiness(['admin', 'owner'])->get() as $admin) {
             $admin->notify(new NewCustomerNotification($customer));
         }
+        \App\Services\Notify\Notifier::for($business)->toStaff('staff_new_customer', [
+            'nama' => $customer->name,
+            'layanan' => Customer::TYPES[$customer->type] ?? $customer->type,
+            'paket' => trim(($customer->product_name ?: '-') . ' · ' . \App\Services\Notify\Notifier::rupiah($customer->package_fee)),
+            'telepon' => $customer->phone ?: '-',
+        ], null, "customer:{$customer->id}");
 
         $msg = 'Pelanggan berhasil ditambahkan.';
         if ($request->boolean('bill_now')) {
