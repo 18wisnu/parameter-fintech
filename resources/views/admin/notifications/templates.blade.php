@@ -6,7 +6,7 @@
     $roleNames = ['owner' => 'pemilik', 'admin' => 'admin', 'teknisi' => 'teknisi', 'kolektor' => 'kolektor'];
     $varHelp = [
         'nama' => 'Nama pelanggan', 'id_pelanggan' => 'ID pelanggan', 'paket' => 'Nama paket', 'alamat' => 'Alamat',
-        'telepon' => 'No. HP', 'usaha' => 'Nama usaha', 'info_bayar' => 'Cara pembayaran', 'periode' => 'Periode tagihan',
+        'telepon' => 'No. HP', 'usaha' => 'Nama usaha', 'info_bayar' => 'Cara pembayaran', 'link_portal' => 'Tautan pribadi Portal Pelanggan', 'periode' => 'Periode tagihan',
         'no_tagihan' => 'Nomor tagihan', 'jumlah' => 'Jumlah (Rp)', 'jatuh_tempo' => 'Tanggal jatuh tempo',
         'sisa_hari' => 'hari ini / besok / dalam 3 hari', 'tanggal' => 'Tanggal', 'petugas' => 'Nama petugas',
         'keterangan' => 'Keterangan', 'layanan' => 'Jenis layanan', 'judul' => 'Judul masalah',

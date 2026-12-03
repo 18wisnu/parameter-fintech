@@ -97,6 +97,10 @@
                             </label>
                         </div>
                     </form>
+
+                    <a href="{{ route('portal.index') }}" class="mt-6 block text-center p-3 rounded-xl bg-slate-50 border border-slate-100 text-sm text-slate-600 hover:bg-slate-100">
+                        Pelanggan internet? <b class="text-sky-700">Cek tagihan di Portal Pelanggan →</b>
+                    </a>
                 </div>
 
                 @include('partials.netbill_footer')

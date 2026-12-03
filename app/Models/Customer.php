@@ -28,6 +28,29 @@ class Customer extends Model
         return $this->type === self::OUTLET_TYPE;
     }
 
+    /** Token tautan pribadi Portal Pelanggan (dibuat saat pertama dibutuhkan). */
+    public function portalToken(): string
+    {
+        if (!$this->portal_token) {
+            $this->forceFill(['portal_token' => \Illuminate\Support\Str::random(32)])->saveQuietly();
+        }
+
+        return $this->portal_token;
+    }
+
+    public function portalUrl(): string
+    {
+        return route('portal.link', $this->portalToken());
+    }
+
+    /** Cabut tautan lama dengan membuat token baru. */
+    public function regeneratePortalToken(): string
+    {
+        $this->forceFill(['portal_token' => \Illuminate\Support\Str::random(32)])->saveQuietly();
+
+        return $this->portal_token;
+    }
+
     /** Pelanggan langganan saja (tanpa outlet voucher). */
     public function scopeSubscribers($query)
     {
