@@ -104,14 +104,20 @@ class PortalController extends Controller
                 ->withErrors(['phone' => 'Terlalu banyak percobaan. Coba lagi dalam ' . RateLimiter::availableIn($key) . ' detik.']);
         }
 
-        $ids = $phone ? $this->findByPhone($phone)
+        $matches = $phone ? $this->findByPhone($phone) : collect();
+        $ids = $matches
             ->filter(fn (Customer $c) => $c->portal_password && \Illuminate\Support\Facades\Hash::check($request->password, $c->portal_password))
-            ->pluck('id')->all() : [];
+            ->pluck('id')->all();
 
         if (!$ids) {
             RateLimiter::hit($key, 300);
+            $message = match (true) {
+                $matches->isEmpty() => 'Nomor HP ini belum terdaftar sebagai pelanggan. Hubungi penyedia internet Anda.',
+                $matches->every(fn (Customer $c) => !$c->portal_password) => 'Nomor ini belum punya password portal. Minta password ke penyedia internet Anda, buka tautan dari pesan tagihan, atau pakai "Lupa password" untuk masuk dengan kode WhatsApp.',
+                default => 'Password salah. Lupa? Pakai "Lupa password" untuk masuk dengan kode WhatsApp.',
+            };
 
-            return back()->withInput($request->only('phone'))->withErrors(['phone' => 'Nomor HP atau password salah. Belum punya password? Minta ke penyedia internet Anda, atau buka tautan dari pesan tagihan.']);
+            return back()->withInput($request->only('phone'))->withErrors(['phone' => $message]);
         }
 
         RateLimiter::clear($key);
