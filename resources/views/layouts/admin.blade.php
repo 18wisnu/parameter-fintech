@@ -79,6 +79,7 @@
             ['admin.mixradius.edit', 'admin.mixradius.*', 'API Integrasi', $isOwner],
             ['admin.notifications.index', 'admin.notifications.index', 'Notifikasi', $isManager],
             ['admin.notifications.templates', 'admin.notifications.templates', 'Template Pesan', $isManager],
+            ['admin.broadcast.index', 'admin.broadcast.*', 'Broadcast', $isManager],
             ['admin.audit.index', 'admin.audit.*', 'Jejak Audit', $isManager],
             ['admin.logs.index', 'admin.logs.*', 'Log Sistem', $isManager],
             ['admin.domain.index', 'admin.domain.*', 'Domain Portal', $isOwner],

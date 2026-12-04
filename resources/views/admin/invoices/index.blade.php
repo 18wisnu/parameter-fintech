@@ -15,6 +15,11 @@
             <div x-show="open" x-cloak x-transition class="absolute right-0 mt-2 w-64 bg-white border border-slate-100 rounded-xl shadow-lg py-1 z-20 text-sm">
                 <a href="{{ route('invoices.printList', request()->only(['status', 'month', 'year', 'search'])) }}" target="_blank" class="block px-4 py-2 hover:bg-slate-50">Cetak semua sesuai filter (A4)</a>
                 <a href="{{ route('invoices.printList', request()->only(['status', 'month', 'year', 'search']) + ['format' => 'pos']) }}" target="_blank" class="block px-4 py-2 hover:bg-slate-50">Cetak semua sesuai filter (POS)</a>
+                <form action="{{ route('invoices.remindAll') }}" method="POST" onsubmit="return confirm('Kirim pengingat ke semua tagihan BELUM BAYAR sesuai filter (bulan, tahun, pencarian)?')" class="border-t border-slate-100">
+                    @csrf
+                    @foreach(request()->only(['month', 'year', 'search']) as $k => $v)<input type="hidden" name="{{ $k }}" value="{{ $v }}">@endforeach
+                    <button class="block w-full text-left px-4 py-2 hover:bg-slate-50 text-emerald-700">Kirim pengingat ke semua belum bayar (sesuai filter)</button>
+                </form>
                 <form action="{{ route('invoices.checkIsolir') }}" method="POST" onsubmit="return confirm('Isolir semua pelanggan yang lewat jatuh tempo dan belum bayar?')">
                     @csrf
                     <button class="w-full text-left px-4 py-2 hover:bg-slate-50">Cek isolir sekarang</button>
@@ -129,6 +134,7 @@
                                     <button class="text-xs text-slate-500 hover:text-slate-800 font-semibold">Sudah aktif</button>
                                 </form>
                             @endif
+                            @include('admin.invoices._notify_menu', ['inv' => $inv])
                             <div class="relative" x-data="{ open: false }" @click.outside="open = false">
                                 <button type="button" @click="open = !open" class="text-xs text-slate-500 hover:text-slate-800 font-semibold">Cetak ▾</button>
                                 <div x-show="open" x-cloak class="absolute right-0 mt-1 w-40 bg-white border border-slate-100 rounded-xl shadow-lg py-1 z-20 text-sm text-left">

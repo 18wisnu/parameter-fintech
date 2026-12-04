@@ -4,8 +4,8 @@
     $labels = \App\Services\Notify\Channels::LABELS;
     $input = 'w-full px-3 py-2 rounded-xl border-slate-200 text-sm focus:border-sky-500 focus:ring-sky-500/30';
     $lbl = 'block text-xs font-semibold text-slate-600 mb-1';
-    $statusTone = ['sent' => 'bg-emerald-50 text-emerald-700', 'failed' => 'bg-rose-50 text-rose-700', 'queued' => 'bg-amber-50 text-amber-700'];
-    $statusLabel = ['sent' => 'Terkirim', 'failed' => 'Gagal', 'queued' => 'Antre'];
+    $statusTone = ['sent' => 'bg-emerald-50 text-emerald-700', 'failed' => 'bg-rose-50 text-rose-700', 'queued' => 'bg-amber-50 text-amber-700', 'cancelled' => 'bg-slate-100 text-slate-500'];
+    $statusLabel = ['sent' => 'Terkirim', 'failed' => 'Gagal', 'queued' => 'Antre', 'cancelled' => 'Dibatalkan'];
 @endphp
 
 @section('content')
@@ -202,7 +202,7 @@
                 @forelse($logs as $log)
                 <tr>
                     <td class="px-4 py-2.5 whitespace-nowrap text-slate-500">{{ $log->created_at->timezone('Asia/Jakarta')->format('d/m H:i') }}</td>
-                    <td class="px-4 py-2.5 text-slate-700">{{ $events[$log->event]['label'] ?? ($log->event === 'test' ? 'Pesan uji' : $log->event) }}</td>
+                    <td class="px-4 py-2.5 text-slate-700">{{ $events[$log->event]['label'] ?? (['test' => 'Pesan uji', 'manual' => 'Pesan manual', 'broadcast' => 'Broadcast'][$log->event] ?? $log->event) }}</td>
                     <td class="px-4 py-2.5 text-slate-600">{{ $labels[$log->channel] ?? $log->channel }}</td>
                     <td class="px-4 py-2.5 text-slate-600">{{ $log->recipient_name }} <span class="text-xs text-slate-400">{{ $log->recipient }}</span></td>
                     <td class="px-4 py-2.5">

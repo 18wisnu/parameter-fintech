@@ -348,6 +348,15 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::put('/settings/notifications/events', [\App\Http\Controllers\Admin\NotificationSettingsController::class, 'updateEvents'])->name('admin.notifications.events');
     Route::put('/settings/notifications/channels/{channel}', [\App\Http\Controllers\Admin\NotificationSettingsController::class, 'updateChannel'])->name('admin.notifications.channel');
     Route::post('/settings/notifications/test/{channel}', [\App\Http\Controllers\Admin\NotificationSettingsController::class, 'test'])->name('admin.notifications.test');
+
+    // Broadcast & kirim manual
+    Route::get('/broadcast', [\App\Http\Controllers\Admin\BroadcastController::class, 'index'])->name('admin.broadcast.index');
+    Route::get('/broadcast/count', [\App\Http\Controllers\Admin\BroadcastController::class, 'count'])->name('admin.broadcast.count');
+    Route::post('/broadcast', [\App\Http\Controllers\Admin\BroadcastController::class, 'store'])->middleware('throttle:10,1')->name('admin.broadcast.store');
+    Route::post('/broadcast/{broadcast}/cancel', [\App\Http\Controllers\Admin\BroadcastController::class, 'cancel'])->name('admin.broadcast.cancel');
+    Route::post('invoices/{id}/notify', [\App\Http\Controllers\Admin\ManualNotificationController::class, 'invoice'])->whereNumber('id')->middleware('throttle:60,1')->name('invoices.notify');
+    Route::post('invoices/remind-all', [\App\Http\Controllers\Admin\ManualNotificationController::class, 'bulkReminders'])->middleware('throttle:5,1')->name('invoices.remindAll');
+    Route::post('/customers/{customer}/notify', [\App\Http\Controllers\Admin\ManualNotificationController::class, 'customer'])->middleware('throttle:60,1')->name('customers.notify');
     
     // --- MANAJEMEN GAJI (Payroll) ---
     Route::get('/salaries', [AdminSalaryController::class, 'index'])->name('admin.salaries.index');
