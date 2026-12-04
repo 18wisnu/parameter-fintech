@@ -48,6 +48,10 @@
             <label class="block text-xs text-slate-500">Masa coba sampai <input type="date" name="trial_ends_at" value="{{ $business->trial_ends_at?->toDateString() }}" class="{{ $input }}"></label>
             <label class="block text-xs text-slate-500">Langganan sampai <input type="date" name="subscription_ends_at" value="{{ $business->subscription_ends_at?->toDateString() }}" class="{{ $input }}"></label>
             <p class="text-[11px] text-slate-400">Kosongkan kedua tanggal untuk akses tanpa batas waktu.</p>
+            <label class="flex items-start gap-2 text-xs text-slate-600 pt-1">
+                <input type="checkbox" name="allow_private_network" value="1" @checked($business->allow_private_network) class="mt-0.5 rounded border-slate-300">
+                <span><b>Izinkan jaringan lokal</b> — gateway WhatsApp, SMTP & server jaringan boleh memakai IP lokal (192.168.x, 10.x, 172.16–31.x). Hanya untuk usaha yang Anda percaya.</span>
+            </label>
             <button class="{{ $btn }} bg-slate-800 text-white">Simpan</button>
         </form>
 

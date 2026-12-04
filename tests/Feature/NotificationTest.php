@@ -326,6 +326,7 @@ class NotificationTest extends TestCase
 
     public function test_go_whatsapp_without_auth_is_allowed(): void
     {
+        $this->business->forceFill(['allow_private_network' => true])->save(); // gateway di LAN
         $this->actingAs($this->owner)->put(route('admin.notifications.channel', 'whatsapp'), [
             'provider' => 'gowa', 'url' => 'http://10.0.0.9:3000',
         ])->assertSessionHas('success');

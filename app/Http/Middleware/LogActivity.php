@@ -71,9 +71,6 @@ class LogActivity
                     case 'admin.salaries.pay':
                         $activity = "Melakukan Pembayaran Gaji ke Pegawai";
                         break;
-                    case 'admin.system.update':
-                        $activity = "Menjalankan Update Aplikasi (Git Pull & Migrate)";
-                        break;
                     case 'transactions.destroy':
                         $activity = "Menghapus Riwayat Transaksi Keuangan";
                         break;
@@ -90,7 +87,6 @@ class LogActivity
 
                 if ($routeName === 'reports.index' || $routeName === 'reports.history') $accessiblePage = "Membuka Laporan Keuangan";
                 if ($routeName === 'admin.logs.index') $accessiblePage = "Melihat Log Riwayat Sistem";
-                if ($routeName === 'admin.system.index') $accessiblePage = "Membuka Panel Update Sistem";
                 if ($routeName === 'admin.users.index') $accessiblePage = "Melihat Daftar Pegawai";
 
                 if ($accessiblePage) {

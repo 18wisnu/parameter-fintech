@@ -24,8 +24,10 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
         // Webhook bot Telegram (diverifikasi lewat secret token di controller)
         $middleware->validateCsrfTokens(except: ['telegram/webhook/*']);
-        // Tambahkan baris ini agar Laravel percaya semua Proxy/Tunnel
-        $middleware->trustProxies(at: '*');
+        // Percaya proxy (NPM/tunnel) hanya untuk IP asli & https. X-Forwarded-Host/Port/Prefix TIDAK
+        // dipercaya: bisa dipalsukan pengunjung untuk membelokkan tautan (mis. reset password).
+        $middleware->trustProxies(at: '*', headers: \Illuminate\Http\Request::HEADER_X_FORWARDED_FOR | \Illuminate\Http\Request::HEADER_X_FORWARDED_PROTO);
+        $middleware->append(\App\Http\Middleware\SecurityHeaders::class);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         // Bulan sudah tutup buku: kembali dengan pesan

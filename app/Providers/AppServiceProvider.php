@@ -15,6 +15,17 @@ class AppServiceProvider extends ServiceProvider
         //
     }
 
+    /** Buat URL dengan akar APP_URL, lalu kembalikan pembuat URL ke keadaan semula. */
+    public static function onAppUrl(callable $make): string
+    {
+        URL::forceRootUrl(rtrim((string) config('app.url'), '/'));
+        try {
+            return $make();
+        } finally {
+            URL::forceRootUrl(null);
+        }
+    }
+
     /**
      * Bootstrap any application services.
      */
@@ -23,6 +34,18 @@ class AppServiceProvider extends ServiceProvider
         if (config('app.env') === 'production') {
             \Illuminate\Support\Facades\URL::forceScheme('https');
         }
+
+        // Tautan di email (reset password, verifikasi) selalu memakai APP_URL, bukan host dari
+        // permintaan, supaya tidak bisa dibelokkan lewat header Host palsu.
+        \Illuminate\Auth\Notifications\ResetPassword::createUrlUsing(fn ($user, string $token) => self::onAppUrl(
+            fn () => route('password.reset', ['token' => $token, 'email' => $user->getEmailForPasswordReset()])
+        ));
+        \Illuminate\Auth\Notifications\VerifyEmail::createUrlUsing(fn ($user) => self::onAppUrl(
+            fn () => URL::temporarySignedRoute('verification.verify', now()->addMinutes(config('auth.verification.expire', 60)), [
+                'id' => $user->getKey(),
+                'hash' => sha1($user->getEmailForVerification()),
+            ])
+        ));
 
         // --- RECORD ALL LOGIN/LOGOUT ---
         \Illuminate\Support\Facades\Event::listen(\Illuminate\Auth\Events\Login::class, function ($event) {

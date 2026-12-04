@@ -138,6 +138,20 @@ class NotificationSettingsController extends Controller
             $new = Arr::except($data, ['password']) + ['password' => $keep('password')];
         }
 
+        // Alamat gateway / SMTP tidak boleh mengarah ke jaringan internal server (kecuali diizinkan)
+        $target = match (true) {
+            $channel === 'whatsapp' && in_array($new['provider'], ['mpwa', 'wablas', 'gowa'], true) => ['url', $new['url']],
+            $channel === 'email' => ['host', $new['host']],
+            default => null,
+        };
+        if ($target && filled($target[1])) {
+            try {
+                \App\Support\NetworkGuard::check($target[1], $business->allowsPrivateNetwork());
+            } catch (\RuntimeException $e) {
+                return back()->withInput()->withErrors([$target[0] => $e->getMessage()]);
+            }
+        }
+
         $all[$channel] = $new;
         $business->forceFill(['notification_channels' => $all])->save();
 

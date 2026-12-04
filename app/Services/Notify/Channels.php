@@ -3,6 +3,7 @@
 namespace App\Services\Notify;
 
 use App\Models\Business;
+use App\Support\NetworkGuard;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
 use RuntimeException;
@@ -99,7 +100,7 @@ class Channels
 
         if (($c['provider'] ?? null) === 'mpwa') {
             // MPWA dipasang sendiri: POST {url}/send-message dengan api_key, sender (nomor perangkat), number, message
-            $res = Http::timeout(20)->acceptJson()->post(rtrim($c['url'], '/') . '/send-message', [
+            $res = $this->gateway($c, 20)->acceptJson()->post(rtrim($c['url'], '/') . '/send-message', [
                 'api_key' => $c['token'],
                 'sender' => $c['sender'],
                 'number' => $phone,
@@ -127,7 +128,7 @@ class Channels
         if (($c['provider'] ?? null) === 'wablas') {
             // Wablas: POST {server}/api/send-message, header Authorization: token (atau token.secret_key)
             $auth = $c['token'] . (filled($c['secret'] ?? null) ? '.' . $c['secret'] : '');
-            $res = Http::timeout(20)->acceptJson()->withHeaders(['Authorization' => $auth])->asForm()
+            $res = $this->gateway($c, 20)->acceptJson()->withHeaders(['Authorization' => $auth])->asForm()
                 ->post(rtrim($c['url'], '/') . '/api/send-message', ['phone' => $phone, 'message' => $message]);
             $json = $res->json() ?? [];
             if (!$res->successful() || !filter_var($json['status'] ?? false, FILTER_VALIDATE_BOOLEAN)) {
@@ -167,9 +168,15 @@ class Channels
         }
     }
 
+    /** Permintaan ke gateway milik usaha (MPWA/Go-WhatsApp/Wablas): alamat diperiksa & IP dikunci. */
+    private function gateway(array $c, int $timeout): \Illuminate\Http\Client\PendingRequest
+    {
+        return Http::withOptions(NetworkGuard::httpOptions((string) $c['url'], $this->business->allowsPrivateNetwork()))->timeout($timeout);
+    }
+
     private function gowaRequest(array $c)
     {
-        $req = Http::timeout(30)->acceptJson();
+        $req = $this->gateway($c, 30)->acceptJson();
         if (filled($c['username'] ?? null) || filled($c['token'] ?? null)) {
             $req = $req->withBasicAuth((string) ($c['username'] ?? ''), (string) ($c['token'] ?? ''));
         }
@@ -185,7 +192,7 @@ class Channels
     {
         switch ($c['provider'] ?? null) {
             case 'mpwa':
-                $res = Http::timeout(30)->acceptJson()->post(rtrim($c['url'], '/') . '/send-media', [
+                $res = $this->gateway($c, 30)->acceptJson()->post(rtrim($c['url'], '/') . '/send-media', [
                     'api_key' => $c['token'], 'sender' => $c['sender'], 'number' => $phone,
                     'media_type' => 'image', 'caption' => $caption, 'url' => $image,
                 ]);
@@ -207,7 +214,7 @@ class Channels
                 return;
             case 'wablas':
                 $auth = $c['token'] . (filled($c['secret'] ?? null) ? '.' . $c['secret'] : '');
-                $res = Http::timeout(30)->acceptJson()->withHeaders(['Authorization' => $auth])->asForm()
+                $res = $this->gateway($c, 30)->acceptJson()->withHeaders(['Authorization' => $auth])->asForm()
                     ->post(rtrim($c['url'], '/') . '/api/send-image', ['phone' => $phone, 'image' => $image, 'caption' => $caption]);
                 $json = $res->json() ?? [];
                 if (!$res->successful() || !filter_var($json['status'] ?? false, FILTER_VALIDATE_BOOLEAN)) {
@@ -293,6 +300,7 @@ class Channels
     private function email(string $to, string $subject, string $message): void
     {
         $c = $this->cfg('email');
+        NetworkGuard::check((string) $c['host'], $this->business->allowsPrivateNetwork());
 
         try {
             Mail::build([

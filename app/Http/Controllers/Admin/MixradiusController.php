@@ -43,6 +43,14 @@ class MixradiusController extends Controller
             ? MixradiusClient::normalizeBaseUrl($data['mixradius_base_url'])
             : null;
 
+        if ($business->mixradius_base_url) {
+            try {
+                \App\Support\NetworkGuard::check($business->mixradius_base_url, $business->allowsPrivateNetwork());
+            } catch (\RuntimeException $e) {
+                return back()->withInput()->withErrors(['mixradius_base_url' => $e->getMessage()]);
+            }
+        }
+
         // Kosong = tidak diubah (nilai lama tidak pernah ditampilkan kembali di form)
         if ($request->filled('mixradius_api_key')) {
             $business->mixradius_api_key = $data['mixradius_api_key'];
