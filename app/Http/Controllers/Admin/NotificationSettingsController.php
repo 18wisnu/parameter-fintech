@@ -215,7 +215,9 @@ class NotificationSettingsController extends Controller
             'notifier' => $notifier,
             'events' => Notifier::EVENTS,
             'settings' => $notifier->settings(),
-            'sample' => Notifier::SAMPLE + ['usaha' => $business->name, 'info_bayar' => $notifier->paymentInfo()],
+            // Contoh tautan memakai alamat portal usaha ini (domain sendiri bila aktif)
+            'sample' => ['usaha' => $business->name, 'info_bayar' => $notifier->paymentInfo(),
+                'link_portal' => ($business->portalBaseUrl() ?? rtrim((string) config('app.url'), '/')) . '/p/Xy7…'] + Notifier::SAMPLE,
         ]);
     }
 
