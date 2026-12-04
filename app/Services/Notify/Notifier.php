@@ -317,21 +317,29 @@ class Notifier
         });
     }
 
-    /** @param array<int, array{0:string,1:array<string,?string>,2?:int}> $recipients */
-    private function queue(string $event, array $vars, array $recipients, ?string $dedupe): int
+    /**
+     * @param array<int, array{0:string,1:array<string,?string>,2?:int}> $recipients
+     * @param array{channels?:array,template?:string,subject?:string,image?:?string,broadcast_id?:int,log_event?:string} $opt
+     *        Pesan manual & broadcast memakai kanal/teks sendiri, tidak bergantung centang otomatis.
+     */
+    private function queue(string $event, array $vars, array $recipients, ?string $dedupe, array $opt = []): int
     {
-        $channels = $this->activeChannels($event);
+        $channels = $opt['channels'] ?? $this->activeChannels($event);
         if (!$channels || !$recipients) {
             return 0;
         }
 
         $vars += ['usaha' => $this->business->name];
+        $template = $opt['template'] ?? $this->template($event);
+        $subjectTpl = $opt['subject'] ?? $this->subject($event);
+        $image = array_key_exists('image', $opt) ? $opt['image'] : $this->bannerUrl($event);
         $count = 0;
 
         foreach ($recipients as $r) {
             [$name, $targets] = $r;
-            $message = self::render($this->template($event), $vars);
-            $subject = self::render($this->subject($event), $vars);
+            $rowVars = ($r['vars'] ?? []) + $vars; // variabel per penerima (broadcast)
+            $message = self::render($template, $rowVars);
+            $subject = self::render($subjectTpl, $rowVars);
 
             foreach ($channels as $channel) {
                 $to = trim((string) ($targets[$channel] ?? ''));
@@ -342,15 +350,16 @@ class Notifier
                 try {
                     $log = NotificationLog::create([
                         'business_id' => $this->business->id,
-                        'event' => $event,
+                        'event' => $opt['log_event'] ?? $event,
+                        'broadcast_id' => $opt['broadcast_id'] ?? null,
                         'channel' => $channel,
                         'recipient' => $to,
                         'recipient_name' => $name,
                         'subject' => $subject,
                         'message' => $message,
-                        'image' => $channel === 'email' ? null : $this->bannerUrl($event),
+                        'image' => $channel === 'email' ? null : $image,
                         'status' => 'queued',
-                        'dedupe_key' => $dedupe ? "{$dedupe}:{$channel}:" . md5($to) : null,
+                        'dedupe_key' => ($r['dedupe'] ?? $dedupe) ? ($r['dedupe'] ?? $dedupe) . ":{$channel}:" . md5($to) : null,
                     ]);
                 } catch (UniqueConstraintViolationException) {
                     continue; // sudah pernah dikirim (pengingat harian dsb.)
@@ -363,6 +372,91 @@ class Notifier
         }
 
         return $count;
+    }
+
+    // ---------------- Kirim manual & broadcast ----------------
+
+    public const MANUAL_KINDS = [
+        'invoice' => ['event' => 'invoice_created', 'label' => 'Kirim tagihan'],
+        'reminder' => ['event' => 'due_reminder', 'label' => 'Kirim pengingat'],
+        'receipt' => ['event' => 'payment_received', 'label' => 'Kirim bukti bayar'],
+        'custom' => ['event' => 'manual', 'label' => 'Pesan bebas'],
+    ];
+
+    /** Kanal yang sudah diatur kredensialnya (tanpa melihat centang otomatis). */
+    public function readyChannels(): array
+    {
+        $channels = new Channels($this->business);
+
+        return array_values(array_filter(self::CHANNELS, fn ($ch) => $channels->ready($ch)));
+    }
+
+    /** "hari ini" / "besok" / "dalam 3 hari" / "sudah lewat 2 hari" dari jatuh tempo tagihan. */
+    public function remainingDays(\App\Models\Invoice $invoice): string
+    {
+        $days = (int) now()->startOfDay()->diffInDays($this->dueDate($invoice->customer, $invoice->period_date), false);
+
+        return match (true) {
+            $days === 0 => 'hari ini',
+            $days === 1 => 'besok',
+            $days > 1 => "dalam {$days} hari",
+            default => 'sudah lewat ' . abs($days) . ' hari',
+        };
+    }
+
+    /**
+     * Kirim satu pesan ke pelanggan sekarang juga (tombol "Kirim" di admin). Memakai template yang sama
+     * dengan pesan otomatis, atau teks bebas. Tetap lewat antrean & jeda WhatsApp. Mengembalikan jumlah pesan.
+     */
+    public function sendManual(string $kind, Customer $customer, ?\App\Models\Invoice $invoice = null, ?array $channels = null, ?string $text = null, ?string $subject = null): int
+    {
+        $event = self::MANUAL_KINDS[$kind]['event'] ?? throw new \InvalidArgumentException("Jenis pesan tidak dikenal: {$kind}");
+        $channels = array_values(array_intersect($channels ?? self::CHANNELS, $this->readyChannels()));
+        $targets = ['whatsapp' => $customer->phone, 'telegram' => $customer->telegram_chat_id, 'email' => $customer->email];
+        $recipients = [[$customer->name, $targets]];
+        $vars = $this->customerVars($customer);
+
+        if ($kind === 'custom') {
+            return $this->queue('manual', $vars, $recipients, null, [
+                'channels' => $channels, 'template' => (string) $text,
+                'subject' => filled($subject) ? $subject : 'Informasi dari {usaha}', 'image' => null,
+            ]);
+        }
+
+        $invoice->setRelation('customer', $customer);
+        $vars = $this->invoiceVars($invoice) + $vars;
+        if ($kind === 'reminder') {
+            $vars['sisa_hari'] = $this->remainingDays($invoice);
+        }
+        if ($kind === 'receipt') {
+            $paidAt = \App\Models\Transaction::withoutGlobalScope('tenant')->where('invoice_id', $invoice->id)->latest('id')->value('date');
+            $vars['tanggal'] = ($paidAt ? \Carbon\Carbon::parse($paidAt) : $invoice->updated_at ?? now())->locale('id')->translatedFormat('d F Y');
+        }
+
+        return $this->queue($event, $vars, $recipients, null, ['channels' => $channels]);
+    }
+
+    /** Antrekan broadcast ke pelanggan terpilih. Satu pelanggan hanya sekali per broadcast per kanal. */
+    public function broadcast(\App\Models\Broadcast $broadcast, iterable $customers): int
+    {
+        $recipients = [];
+        foreach ($customers as $c) {
+            $recipients[] = [$c->name, ['whatsapp' => $c->phone, 'telegram' => $c->telegram_chat_id, 'email' => $c->email], 'vars' => $this->customerVars($c), 'dedupe' => "bc:{$broadcast->id}:{$c->id}"];
+        }
+
+        return $this->guard(fn () => $this->queue('broadcast', [], $recipients, null, [
+            'channels' => array_values(array_intersect((array) $broadcast->channels, $this->readyChannels())),
+            'template' => $broadcast->message,
+            'subject' => filled($broadcast->subject) ? $broadcast->subject : 'Informasi dari {usaha}',
+            'image' => $broadcast->image ? \Illuminate\Support\Facades\Storage::disk('public')->url($broadcast->image) : null,
+            'broadcast_id' => $broadcast->id,
+        ]));
+    }
+
+    /** Antrean WhatsApp dikosongkan (broadcast dibatalkan): pesan otomatis berikutnya tidak ikut menunggu. */
+    public function resetWhatsappSlot(): void
+    {
+        Cache::forget("wa-slot:{$this->business->id}");
     }
 
     /** Antrekan satu pesan uji ke tujuan yang diketik pemilik, lalu kirim langsung. */

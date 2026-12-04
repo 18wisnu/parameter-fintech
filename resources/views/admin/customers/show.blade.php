@@ -24,7 +24,47 @@
         </div>
         <p class="text-sm text-slate-500 font-mono">{{ $customer->displayCode() ?? 'Tanpa kode' }}</p>
     </div>
-    <div class="flex items-center gap-2">
+    @php
+        $readyChannels = $customer->business ? \App\Services\Notify\Notifier::for($customer->business)->readyChannels() : [];
+        $hasUnpaid = $invoices->contains('status', 'unpaid');
+    @endphp
+    <div class="flex items-center gap-2" x-data="{ kind: '{{ $hasUnpaid ? 'reminder' : 'custom' }}' }">
+        @if(!$customer->isOutlet())
+        <button type="button" @click="$refs.notifyDialog.showModal()" class="px-4 py-2 rounded-xl border border-slate-200 bg-white text-sm font-semibold text-emerald-700 hover:bg-emerald-50">Kirim Pesan</button>
+        <dialog x-ref="notifyDialog" class="rounded-2xl p-0 w-full max-w-lg backdrop:bg-slate-900/40">
+            <form action="{{ route('customers.notify', $customer) }}" method="POST" class="p-5 space-y-4">
+                @csrf
+                <div class="flex items-center justify-between">
+                    <h3 class="font-bold text-slate-800">Kirim pesan ke {{ $customer->name }}</h3>
+                    <button type="button" @click="$refs.notifyDialog.close()" class="text-slate-400 hover:text-slate-700 text-xl leading-none">&times;</button>
+                </div>
+                @if(!$readyChannels)
+                    <p class="text-sm text-amber-700 bg-amber-50 rounded-xl px-3 py-2">Belum ada kanal yang diatur. Atur dulu di <a href="{{ route('admin.notifications.index') }}" class="underline font-semibold">halaman Notifikasi</a>.</p>
+                @else
+                <div class="space-y-2 text-sm text-slate-700">
+                    <label class="flex items-center gap-2 {{ $hasUnpaid ? '' : 'opacity-50' }}"><input type="radio" name="kind" value="reminder" x-model="kind" @disabled(!$hasUnpaid) class="text-sky-600"> Pengingat tagihan belum bayar</label>
+                    <label class="flex items-center gap-2 {{ $hasUnpaid ? '' : 'opacity-50' }}"><input type="radio" name="kind" value="invoice" x-model="kind" @disabled(!$hasUnpaid) class="text-sky-600"> Kirim ulang tagihan</label>
+                    <label class="flex items-center gap-2"><input type="radio" name="kind" value="custom" x-model="kind" class="text-sky-600"> Pesan bebas</label>
+                    @unless($hasUnpaid)<p class="text-xs text-slate-400">Tidak ada tagihan belum bayar, jadi hanya pesan bebas yang tersedia.</p>@endunless
+                    <p x-show="kind !== 'custom'" class="text-xs text-slate-400">Memakai template di menu Template Pesan, untuk tagihan belum bayar yang paling lama.</p>
+                </div>
+                <div x-show="kind === 'custom'" x-cloak class="space-y-2">
+                    <textarea name="message" rows="6" maxlength="3000" class="w-full px-3 py-2 rounded-xl border-slate-200 text-sm" placeholder="Halo {nama}, …"></textarea>
+                    <p class="text-[11px] text-slate-400">Bisa memakai {nama}, {id_pelanggan}, {paket}, {usaha}, {link_portal}, {info_bayar}. *tebal* dan _miring_ didukung.</p>
+                </div>
+                <div class="flex flex-wrap gap-4 text-sm text-slate-700">
+                    @foreach($readyChannels as $ch)
+                    <label class="inline-flex items-center gap-2"><input type="checkbox" name="channels[]" value="{{ $ch }}" @checked($ch === 'whatsapp' || count($readyChannels) === 1) class="rounded border-slate-300 text-sky-600"> {{ \App\Services\Notify\Channels::LABELS[$ch] }}</label>
+                    @endforeach
+                </div>
+                <div class="flex justify-end gap-2 pt-2">
+                    <button type="button" @click="$refs.notifyDialog.close()" class="px-4 py-2 rounded-xl border border-slate-200 text-sm font-semibold text-slate-600">Batal</button>
+                    <button class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold">Kirim</button>
+                </div>
+                @endif
+            </form>
+        </dialog>
+        @endif
         <a href="{{ route('customers.edit', $customer) }}" class="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-sm font-semibold">Edit</a>
         <form method="POST" action="{{ route('customers.destroy', $customer) }}" onsubmit="return confirm('Hapus pelanggan ini dari aplikasi? Riwayat tagihannya ikut terhapus.{{ $customer->isLinked() ? ' Data di server jaringan tidak ikut terhapus.' : '' }}')">
             @csrf @method('DELETE')
@@ -209,6 +249,7 @@
                     <span class="px-2 py-0.5 rounded-md text-xs font-semibold {{ $lbl[1] }}">{{ $lbl[0] }}</span>
                 </td>
                 <td class="px-5 py-3 text-right whitespace-nowrap">
+                    <span class="mr-3">@include('admin.invoices._notify_menu', ['inv' => $inv])</span>
                     <a href="{{ route('invoices.print', $inv->id) }}" target="_blank" class="text-sm text-slate-500 hover:text-slate-800 font-semibold">A4</a>
                     <a href="{{ route('invoices.print', ['id' => $inv->id, 'format' => 'pos']) }}" target="_blank" class="ml-3 text-sm text-slate-500 hover:text-slate-800 font-semibold">POS</a>
                 </td>
