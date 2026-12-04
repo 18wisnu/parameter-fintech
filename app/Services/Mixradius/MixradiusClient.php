@@ -25,6 +25,7 @@ class MixradiusClient
         string $baseUrl,
         private ?string $apiKey,
         private ?string $apiSecret,
+        private bool $allowPrivate = false,
     ) {
         $this->baseUrl = self::normalizeBaseUrl($baseUrl);
     }
@@ -42,6 +43,7 @@ class MixradiusClient
             $business->mixradius_base_url,
             $business->mixradius_api_key,
             $business->mixradius_api_secret,
+            $business->allowsPrivateNetwork(),
         );
     }
 
@@ -137,7 +139,14 @@ class MixradiusClient
         $url = $this->baseUrl . config('mixradius.api_prefix', '/api') . '/' . ltrim($path, '/');
 
         try {
-            $response = $this->request()->{$method}($url, $payload);
+            // Alamat server diperiksa (bukan jaringan internal) dan IP-nya dikunci
+            $pin = \App\Support\NetworkGuard::httpOptions($url, $this->allowPrivate);
+        } catch (\RuntimeException $e) {
+            throw new MixradiusException('Server jaringan: ' . $e->getMessage(), 0, $e);
+        }
+
+        try {
+            $response = $this->request()->withOptions($pin)->{$method}($url, $payload);
         } catch (ConnectionException $e) {
             throw new MixradiusException('Tidak bisa terhubung ke server jaringan: ' . $e->getMessage(), 0, $e);
         }

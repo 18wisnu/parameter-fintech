@@ -101,6 +101,7 @@ class TenantController extends Controller
             'trial_ends_at' => 'nullable|date',
             'subscription_ends_at' => 'nullable|date',
         ]);
+        $data['allow_private_network'] = $request->boolean('allow_private_network');
         $business->forceFill($data)->save();
 
         return back()->with('success', 'Data langganan diperbarui.');

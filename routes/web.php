@@ -297,12 +297,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
     });
 
     // --- KHUSUS OWNER TENANT AKTIF ---
-    // Admin = pemilik, KECUALI pengaturan API server jaringan (kunci API) & update sistem platform.
+    // Admin = pemilik, KECUALI pengaturan API server jaringan (kunci API), domain & hapus usaha.
     Route::middleware('tenant.role:owner')->group(function () {
-        // Sistem & Update (kode platform, bukan data usaha)
-        Route::get('/system', [\App\Http\Controllers\Admin\SystemController::class, 'index'])->name('admin.system.index');
-        Route::post('/system/update', [\App\Http\Controllers\Admin\SystemController::class, 'updateVersion'])->name('admin.system.update');
-
         // Integrasi API server jaringan (per tenant)
         Route::get('/integrations/server', [\App\Http\Controllers\Admin\MixradiusController::class, 'edit'])->name('admin.mixradius.edit');
         Route::put('/integrations/server', [\App\Http\Controllers\Admin\MixradiusController::class, 'update'])->name('admin.mixradius.update');

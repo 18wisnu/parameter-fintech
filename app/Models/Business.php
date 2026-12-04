@@ -53,7 +53,14 @@ class Business extends Model
         'domain_verified_at' => 'datetime',
         'notification_channels' => 'encrypted:array', // kredensial WhatsApp / Telegram / SMTP
         'notification_settings' => 'array',
+        'allow_private_network' => 'boolean', // diatur superadmin; sengaja tidak fillable
     ];
+
+    /** Boleh memakai alamat jaringan lokal (gateway WA / SMTP / server jaringan di LAN)? */
+    public function allowsPrivateNetwork(): bool
+    {
+        return (bool) $this->allow_private_network;
+    }
 
     /** Masa tunggu sebelum usaha yang diminta dihapus benar-benar dihapus permanen (hari). */
     public const DELETION_GRACE_DAYS = 30;

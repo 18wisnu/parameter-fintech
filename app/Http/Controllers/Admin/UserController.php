@@ -139,8 +139,11 @@ class UserController extends Controller
 
         // Akun dipakai di semua tenant. Jika akun juga terdaftar di tenant lain, nama/email/password
         // hanya boleh diganti oleh pemilik akun itu sendiri (supaya tenant lain tidak bisa mengambil alih akun).
+        // Akun pemilik usaha & superadmin hanya bisa diubah oleh pemiliknya sendiri (admin tidak bisa
+        // mengganti email/password pemilik lalu mengambil alih usaha atau panel Platform).
         $sharedElsewhere = $user->businesses()->where('businesses.id', '!=', $this->currentBusiness()->id)->exists();
-        $canEditAccount = !$sharedElsewhere || auth()->id() === $user->id;
+        $protected = $isOwner || $user->is_superadmin;
+        $canEditAccount = auth()->id() === $user->id || (!$sharedElsewhere && !$protected);
 
         if ($canEditAccount) {
             $user->name = $request->name;
@@ -156,7 +159,9 @@ class UserController extends Controller
 
         $message = "Data pegawai '{$user->name}' berhasil diperbarui!";
         if (!$canEditAccount) {
-            $message .= ' (Nama, email, No. HP & password tidak diubah karena akun ini juga dipakai di unit bisnis lain.)';
+            $message .= $protected
+                ? ' (Nama, email, No. HP & password akun pemilik hanya bisa diubah oleh pemiliknya sendiri lewat menu Profil.)'
+                : ' (Nama, email, No. HP & password tidak diubah karena akun ini juga dipakai di unit bisnis lain.)';
         }
 
         return redirect()->back()->with('success', $message);
