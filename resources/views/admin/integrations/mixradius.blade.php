@@ -80,6 +80,8 @@
         </p>
     </div>
 
+    @include('admin.integrations._voucher_check')
+
     <div class="bg-white rounded-2xl shadow-sm border border-slate-100 p-6 text-sm text-slate-600 space-y-2">
         <h3 class="font-bold text-slate-800">Cara menghubungkan</h3>
         <ol class="list-decimal ml-5 space-y-1">

@@ -128,11 +128,97 @@ class VoucherController extends NetworkController
 
     public function printBatch(VoucherBatch $batch)
     {
-        return view('network.vouchers.print', [
-            'batch' => $batch,
-            'businessName' => $this->business()->name,
-            'checkUrl' => $this->business()->voucherCheckUrl(),
+        return $this->printView([
+            'title' => $batch->batch_code,
+            'info' => "{$batch->quantity} voucher · {$batch->product_name} · {$batch->batch_code}",
+            'cards' => array_map(fn ($v) => [
+                'code' => $v['code'],
+                'password' => $batch->login_method === 'user_pass' ? ($v['password'] ?? null) : null,
+                'package' => $batch->product_name,
+                'price' => $batch->price,
+            ], $batch->vouchers),
         ]);
+    }
+
+    /**
+     * Cetak voucher dari server (termasuk yang tidak dibuat di aplikasi ini): satu kode, atau sesuai filter daftar.
+     * Hanya yang belum dipakai; voucher hasil penjualan online dilewati karena sudah milik pembeli.
+     */
+    public function printList(Request $request)
+    {
+        $filters = array_filter($request->only(['search', 'batch_code', 'product_id']), fn ($v) => is_string($v) && $v !== '');
+        $client = $this->client();
+
+        $single = $request->query('code');
+        if (is_string($single) && $single !== '') {
+            $v = $client->get('/v1/vouchers/' . rawurlencode($single));
+
+            return $this->printView([
+                'title' => $v['code'],
+                'info' => '1 voucher',
+                'warning' => ($v['status'] ?? null) === 'unused' ? null : 'Voucher ini sudah tidak berstatus "Belum dipakai". Periksa dulu sebelum dijual.',
+                'cards' => [$this->card($v + ['product_name' => $v['product']['name'] ?? null], $v['password'] ?? null)],
+            ]);
+        }
+
+        $page = max(1, (int) $request->query('page', 1));
+        $data = $client->get('/v1/vouchers', $filters + ['status' => 'unused', 'page' => $page, 'per_page' => 100]);
+        $items = array_values(array_filter($data['items'] ?? [], fn ($v) => ($v['source'] ?? null) !== 'online'));
+        $online = count($data['items'] ?? []) - count($items);
+
+        // Daftar dari server tidak memuat password. Satu batch memakai cara login yang sama: cukup periksa satu voucher;
+        // kalau password-nya beda dari kode, ambil satu per satu selama jatah permintaan (60/menit) masih aman.
+        $budget = 40;
+        $cards = [];
+        $skipped = 0;
+        $codeOnly = [];
+        foreach ($items as $v) {
+            $batch = (string) ($v['batch_code'] ?? '');
+            $password = null;
+            if ($batch === '' || empty($codeOnly[$batch])) {
+                if ($budget-- <= 0) {
+                    $skipped++;
+                    continue;
+                }
+                $password = $client->get('/v1/vouchers/' . rawurlencode($v['code']))['password'] ?? null;
+                $codeOnly[$batch] = $password === null || $password === $v['code'];
+            }
+            $cards[] = $this->card($v, $password);
+        }
+
+        $pages = max(1, (int) ($data['total_pages'] ?? 1));
+        $link = fn ($p) => route('network.vouchers.print', $filters + ['page' => $p]);
+
+        return $this->printView([
+            'title' => $filters['batch_code'] ?? 'belum dipakai',
+            'info' => count($cards) . " voucher belum dipakai · halaman {$page} dari {$pages}",
+            'warning' => implode(' ', array_filter([
+                $skipped ? "{$skipped} voucher belum ikut karena password-nya harus diambil satu per satu. Persempit dengan filter batch, atau cetak dari Arsip Batch." : null,
+                $online ? "{$online} voucher hasil penjualan online dilewati." : null,
+            ])),
+            'cards' => $cards,
+            'links' => array_values(array_filter([
+                $page > 1 ? ['← Sebelumnya', $link($page - 1)] : null,
+                $page < $pages ? ['Berikutnya →', $link($page + 1)] : null,
+            ])),
+        ]);
+    }
+
+    private function card(array $v, ?string $password): array
+    {
+        return [
+            'code' => $v['code'],
+            'password' => $password !== $v['code'] ? $password : null, // sama dengan kode = login cukup dengan kode
+            'package' => $v['product_name'] ?? '',
+            'price' => $v['selling_price'] ?? 0,
+        ];
+    }
+
+    private function printView(array $data)
+    {
+        $business = $this->business();
+
+        return view('network.vouchers.print', $data + ['businessName' => $business->name, 'checkUrl' => $business->voucherCheckUrl()]);
     }
 
     /** Pilihan area login. id 0 = Global. */
