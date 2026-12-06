@@ -441,6 +441,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
             Route::get('vouchers', [$n . 'VoucherController', 'index'])->name('vouchers.index');
             Route::get('vouchers/create', [$n . 'VoucherController', 'create'])->name('vouchers.create');
             Route::post('vouchers', [$n . 'VoucherController', 'store'])->name('vouchers.store');
+            Route::get('vouchers/print', [$n . 'VoucherController', 'printList'])->name('vouchers.print');
             Route::get('vouchers/batches', [$n . 'VoucherController', 'batches'])->name('vouchers.batches');
             Route::get('vouchers/batches/{batch}', [$n . 'VoucherController', 'showBatch'])->name('vouchers.batches.show');
             Route::get('vouchers/batches/{batch}/print', [$n . 'VoucherController', 'printBatch'])->name('vouchers.batches.print');

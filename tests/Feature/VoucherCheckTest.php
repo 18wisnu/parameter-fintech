@@ -166,4 +166,34 @@ class VoucherCheckTest extends TestCase
         $this->withServerVariables(['REMOTE_ADDR' => '203.0.113.51'])->buyer($url, 'LAIN51')->assertSee('dibatasi sementara');
         Http::assertSentCount(12);
     }
+
+    public function test_print_vouchers_from_server_with_qr(): void
+    {
+        $item = fn ($code, $batch, $source = 'manual') => ['code' => $code, 'batch_code' => $batch, 'status' => 'unused', 'source' => $source, 'product_name' => '1 Hari', 'selling_price' => 3000];
+        Http::fake([
+            'panel.test/api/v1/vouchers/*' => fn ($r) => $this->ok(['code' => $c = basename($r->url()), 'status' => 'unused', 'password' => str_starts_with($c, 'UP') ? "pw-{$c}" : $c, 'selling_price' => 3000, 'product' => ['name' => '1 Hari']]),
+            'panel.test/api/v1/vouchers?*' => $this->ok(['items' => [$item('KODE1', 'B1'), $item('KODE2', 'B1'), $item('UP1', 'B2'), $item('UP2', 'B2'), $item('TERJUAL', 'ON', 'online')], 'total_pages' => 2]),
+        ]);
+        $owner = $this->business->owner;
+        $url = $this->business->voucherCheckUrl();
+
+        $this->actingAs($owner)->get(route('network.vouchers.print', ['batch_code' => 'B1']))->assertOk()
+            ->assertSee('data-qr="' . $url . '?code=KODE1"', false)->assertSee('KODE2')
+            ->assertSee('Password: pw-UP1')->assertSee('Password: pw-UP2')->assertDontSee('Password: KODE')
+            ->assertDontSee('TERJUAL')->assertSee('1 voucher hasil penjualan online dilewati')->assertSee('Berikutnya');
+        Http::assertSent(fn ($r) => str_contains($r->url(), 'status=unused') && str_contains($r->url(), 'batch_code=B1'));
+        Http::assertSentCount(4); // daftar + 1 contoh batch B1 + 2 password batch B2
+
+        $this->actingAs($owner)->get(route('network.vouchers.print', ['code' => 'UP9']))->assertOk()->assertSee('Password: pw-UP9')->assertSee('?code=UP9');
+        $this->actingAs($this->collector)->get(route('network.vouchers.print'))->assertRedirect(route('mobile.home'));
+    }
+
+    public function test_integration_page_explains_walled_garden(): void
+    {
+        $owner = $this->business->owner;
+        config(['app.url' => 'https://netbill.example']);
+        $this->actingAs($owner)->get(route('admin.mixradius.edit'))->assertOk()->assertSee('Cek Voucher Publik')
+            ->assertSee('/ip hotspot walled-garden ip add action=accept protocol=tcp dst-port=443 dst-host=netbill.example')
+            ->assertSee($this->business->voucherCheckUrl());
+    }
 }
