@@ -16,6 +16,7 @@
         .pkg { font-size: 10px; color: #475569; margin-top: 2px; }
         .code { font-family: "Courier New", monospace; font-size: 18px; font-weight: bold; letter-spacing: 2px; margin: 6px 0 2px; }
         .pass { font-family: "Courier New", monospace; font-size: 12px; }
+        .check { font-size: 8px; color: #475569; margin-top: 4px; word-break: break-all; }
         .price { font-size: 13px; font-weight: bold; margin-top: 4px; }
         @media print {
             .toolbar { display: none; }
@@ -39,6 +40,7 @@
                 <div class="pass">Password: {{ $v['password'] }}</div>
             @endif
             <div class="price">Rp {{ number_format($batch->price, 0, ',', '.') }}</div>
+            <div class="check">Cek sisa: {{ preg_replace('#^https?://#', '', $checkUrl) }}</div>
         </div>
         @endforeach
     </div>

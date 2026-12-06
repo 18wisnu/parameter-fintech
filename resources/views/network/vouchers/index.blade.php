@@ -7,6 +7,12 @@
     'actions' => [['Arsip Batch', route('network.vouchers.batches')], ['+ Buat Voucher', route('network.vouchers.create'), true]],
 ])
 
+<div x-data="{ copied: false }" class="flex flex-wrap items-center gap-x-3 gap-y-1 bg-sky-50 rounded-2xl px-4 py-3 mb-4 text-sm text-slate-700">
+    <span>Pembeli bisa cek sisa voucher sendiri di</span>
+    <a href="{{ $checkUrl }}" target="_blank" rel="noopener" class="font-semibold text-sky-700 hover:underline break-all">{{ $checkUrl }}</a>
+    <button type="button" @click="navigator.clipboard.writeText(@js($checkUrl)); copied = true" class="text-xs font-bold text-sky-700" x-text="copied ? 'Disalin' : 'Salin'">Salin</button>
+</div>
+
 <form method="GET" class="bg-white rounded-2xl border border-slate-100 shadow-sm p-4 mb-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
     <input type="text" name="search" value="{{ request('search') }}" placeholder="Cari kode voucher" class="px-3 py-2 rounded-xl border-slate-200 text-sm">
     <input type="text" name="batch_code" value="{{ request('batch_code') }}" placeholder="Kode batch" class="px-3 py-2 rounded-xl border-slate-200 text-sm">

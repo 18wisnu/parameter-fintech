@@ -58,4 +58,7 @@
     <p class="font-semibold text-slate-700">Punya tautan dari pesan tagihan?</p>
     <p class="text-xs text-slate-500 mt-1">Buka saja tautan itu, Anda langsung masuk tanpa password. Jangan bagikan tautan tersebut ke orang lain.</p>
 </div>
+@if(app()->bound('portal.business') && app('portal.business')->hasMixradius())
+<a href="{{ route('portal.voucher') }}" class="mt-3 flex justify-between p-4 rounded-2xl bg-white border border-slate-100 text-sm font-semibold text-slate-700">Pakai voucher WiFi? Cek sisa voucher <span class="text-theme">→</span></a>
+@endif
 @endsection

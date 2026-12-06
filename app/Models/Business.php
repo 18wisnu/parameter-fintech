@@ -193,6 +193,27 @@ class Business extends Model
         return $this->hasActiveDomain() ? 'https://' . $this->custom_domain : null;
     }
 
+    /** Kunci usaha di alamat cek voucher publik: ID + tanda tangan, supaya daftar usaha tidak bisa ditelusuri. */
+    public function voucherKey(): string
+    {
+        return $this->id . '-' . substr(hash_hmac('sha256', "voucher-check:{$this->id}", (string) config('app.key')), 0, 8);
+    }
+
+    public static function findByVoucherKey(?string $key): ?self
+    {
+        $business = preg_match('/^(\d{1,10})-[0-9a-f]{8}$/', (string) $key, $m) ? self::find((int) $m[1]) : null;
+
+        return $business && hash_equals($business->voucherKey(), $key) ? $business : null;
+    }
+
+    /** Alamat cek voucher untuk pembeli (domain sendiri bila aktif). */
+    public function voucherCheckUrl(): string
+    {
+        $base = $this->portalBaseUrl();
+
+        return $base ? $base . '/voucher' : rtrim((string) config('app.url'), '/') . '/voucher/' . $this->voucherKey();
+    }
+
     /** Tanggal terakhir boleh dipakai (null = tanpa batas). */
     public function accessEndsAt(): ?\Illuminate\Support\Carbon
     {
