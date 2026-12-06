@@ -19,7 +19,7 @@ class VoucherController extends NetworkController
         $page = $this->remotePage('/v1/vouchers', $request, ['status', 'search', 'batch_code', 'product_id']);
         $products = $this->products('hotspot');
 
-        return view('network.vouchers.index', compact('page', 'products') + ['statuses' => self::STATUSES]);
+        return view('network.vouchers.index', compact('page', 'products') + ['statuses' => self::STATUSES, 'checkUrl' => $this->business()->voucherCheckUrl()]);
     }
 
     public function show(string $code)
@@ -131,6 +131,7 @@ class VoucherController extends NetworkController
         return view('network.vouchers.print', [
             'batch' => $batch,
             'businessName' => $this->business()->name,
+            'checkUrl' => $this->business()->voucherCheckUrl(),
         ]);
     }
 

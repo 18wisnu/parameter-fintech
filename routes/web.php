@@ -211,6 +211,8 @@ Route::controller(\App\Http\Controllers\PortalController::class)->group(function
     Route::post('/portal/switch/{customer}', 'switch')->whereNumber('customer')->name('portal.switch');
     Route::post('/portal/logout', 'logout')->name('portal.logout');
 });
+// Cek voucher hotspot untuk pembeli (tanpa login). Nama 'portal.*' supaya dilayani juga di domain sendiri
+Route::get('/voucher/{key?}', \App\Http\Controllers\PublicVoucherController::class)->middleware('throttle:30,1')->name('portal.voucher');
 Route::get('/auth/google', [SocialiteController::class, 'redirect'])->name('auth.google');
 Route::get('/auth/google/callback', [SocialiteController::class, 'callback']);
 

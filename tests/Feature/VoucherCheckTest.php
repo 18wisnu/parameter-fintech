@@ -106,4 +106,64 @@ class VoucherCheckTest extends TestCase
         // Tanpa izin data sesi, pemakaian voucher tetap tampil
         $this->check('VCAAA111')->assertSee('1 jam 30 menit')->assertSee('Riwayat sesi belum bisa dimuat');
     }
+
+    private function buyer(string $url, ?string $code = null)
+    {
+        return $this->withHeader('User-Agent', 'Mozilla/5.0 (Linux; Android 14) Chrome/126')->get($url . ($code ? '?code=' . urlencode($code) : ''));
+    }
+
+    public function test_buyer_checks_voucher_without_login(): void
+    {
+        Http::fake([
+            'panel.test/api/v1/vouchers/VCAAA111' => $this->ok($this->voucher(['mac_binding' => true, 'mac_address' => 'DE:AD:BE', 'sale' => ['buyer_name' => 'Pembeli Rahasia']])),
+            'panel.test/api/v1/radius/sessions/VCAAA111' => $this->ok(['sessions' => [
+                ['started_at' => '2026-12-07 11:30:00', 'duration' => 1800, 'download' => 52428800, 'upload' => 0, 'framed_ip' => '10.5.0.7', 'mac' => 'DE:AD:BE', 'is_active' => true],
+            ]]),
+        ]);
+        $url = $this->business->voucherCheckUrl();
+
+        $this->buyer($url)->assertOk()->assertSee('RTRW Net')->assertSee('Cek Voucher WiFi');
+        Http::assertNothingSent();
+
+        $this->buyer($url, 'VCAAA111')->assertOk()->assertSee('1 jam 30 menit')->assertSee('Riwayat sesi')->assertSee('50,0 MB')
+            ->assertDontSee('DE:AD:BE')->assertDontSee('10.5.0.7')->assertDontSee('Outlet A')
+            ->assertDontSee('rahasia-voucher')->assertDontSee('Pembeli Rahasia')->assertDontSee('ixradius');
+        $this->buyer($url, 'VCAAA111')->assertSee('1 jam 30 menit');
+        Http::assertSentCount(2); // kedua kali dari cache
+
+        // Kunci usaha salah / server belum terhubung
+        $this->buyer('/voucher')->assertNotFound();
+        $this->buyer('/voucher/' . $this->business->id . '-00000000')->assertNotFound();
+        $this->business->update(['mixradius_enabled' => false]);
+        $this->buyer($url)->assertNotFound();
+    }
+
+    public function test_buyer_page_works_on_own_domain_without_key(): void
+    {
+        $this->business->forceFill(['custom_domain' => 'tagihan.rtrw.test', 'domain_status' => 'active', 'trial_ends_at' => null, 'subscription_ends_at' => null])->save();
+        $this->assertSame('https://tagihan.rtrw.test/voucher', $this->business->fresh()->voucherCheckUrl());
+        $this->buyer('https://tagihan.rtrw.test/voucher')->assertOk()->assertSee('RTRW Net');
+        $this->buyer('https://tagihan.rtrw.test/portal')->assertOk()->assertSee('Cek sisa voucher');
+    }
+
+    public function test_guessing_codes_is_blocked_per_ip_and_per_business(): void
+    {
+        Http::fake(['panel.test/*' => Http::response(['message' => 'Not found'], 404)]);
+        $url = $this->business->voucherCheckUrl();
+
+        for ($i = 0; $i < 8; $i++) {
+            $this->buyer($url, "SALAH{$i}")->assertSee('tidak ditemukan');
+        }
+        $this->buyer($url, 'SALAH9')->assertSee('Terlalu banyak kode salah');
+        Http::assertSentCount(8);
+
+        // Ganti-ganti IP tetap kena batas permintaan & batas gagal per usaha
+        for ($i = 0; $i < 4; $i++) {
+            $this->withServerVariables(['REMOTE_ADDR' => "203.0.113.{$i}"])->buyer($url, "LAIN{$i}")->assertSee('tidak ditemukan');
+        }
+        $this->withServerVariables(['REMOTE_ADDR' => '203.0.113.50'])->buyer($url, 'LAIN50')->assertSee('Sedang ramai');
+        \Illuminate\Support\Facades\RateLimiter::increment("voucher-fail:{$this->business->id}", 3600, 60);
+        $this->withServerVariables(['REMOTE_ADDR' => '203.0.113.51'])->buyer($url, 'LAIN51')->assertSee('dibatasi sementara');
+        Http::assertSentCount(12);
+    }
 }
