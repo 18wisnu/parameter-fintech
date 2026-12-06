@@ -236,7 +236,7 @@ class FinanceBillingTest extends TestCase
 
         $this->actingAs($kolektor)->get(route('network.services.index'))->assertOk();
         $this->actingAs($kolektor)->get(route('network.tickets.index'))->assertRedirect(route('mobile.home'));
-        $this->actingAs($kolektor)->get(route('mobile.home'))->assertOk()->assertSee('Cek Pelanggan')->assertDontSee('Tiket Gangguan');
+        $this->actingAs($kolektor)->get(route('mobile.home'))->assertOk()->assertSee('Cek Voucher')->assertDontSee('Cek Pelanggan')->assertDontSee('Tiket Gangguan');
 
         $this->actingAs($this->owner)->get(route('network.reports.index'))->assertOk();
     }

@@ -241,6 +241,7 @@ Route::middleware(['auth'])->prefix('mobile')->group(function () {
     Route::post('/deposits', [DepositController::class, 'store'])->name('mobile.deposits.store');
     Route::get('/salary', [MobileSalaryController::class, 'show'])->name('mobile.salary.show');
     Route::get('/collections', [\App\Http\Controllers\Mobile\CollectionController::class, 'index'])->name('mobile.collections.index');
+    Route::get('/voucher', \App\Http\Controllers\Mobile\VoucherCheckController::class)->middleware(['network', 'tenant.role:owner,admin,teknisi,kolektor', 'throttle:20,1'])->name('mobile.vouchers.check');
 });
 
 /*
