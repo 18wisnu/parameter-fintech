@@ -15,12 +15,18 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 
 /**
- * Broadcast: satu pesan ke banyak pelanggan sekaligus (gangguan massal, maintenance, promo).
+ * Broadcast: satu pesan ke banyak pelanggan dan/atau outlet voucher (gangguan massal, maintenance, promo, info stok).
  * Pesan masuk antrean biasa dengan jeda WhatsApp, tercatat di riwayat, dan sisa antrean bisa dibatalkan.
  */
 class BroadcastController extends Controller
 {
     public const MAX_RECIPIENTS = 5000;
+
+    /** Sasaran broadcast => sebutan penerima di layar. */
+    public const AUDIENCES = ['customer' => 'pelanggan', 'outlet' => 'outlet', 'all' => 'pelanggan & outlet'];
+
+    /** Variabel yang tidak punya isi untuk outlet (tanpa paket, tagihan, dan portal). */
+    private const CUSTOMER_ONLY_VARS = ['id_pelanggan', 'paket', 'link_portal'];
 
     private function business(): Business
     {
@@ -30,7 +36,18 @@ class BroadcastController extends Controller
     /** Filter penerima dari form (nilai tak dikenal diabaikan). */
     private function filters(Request $request): array
     {
+        $audience = is_string($request->input('audience')) && isset(self::AUDIENCES[$request->input('audience')]) ? $request->input('audience') : 'customer';
+        if ($audience !== 'customer') {
+            // Outlet tidak punya isolir, tagihan, paket, atau kolektor: hanya status yang berlaku
+            return [
+                'audience' => $audience,
+                'status' => in_array($request->input('status'), ['all', 'active', 'inactive'], true) ? $request->input('status') : 'active',
+                'billing' => 'all', 'package' => '', 'collector' => '',
+            ];
+        }
+
         return [
+            'audience' => $audience,
             'status' => in_array($request->input('status'), ['all', 'active', 'isolated', 'inactive'], true) ? $request->input('status') : 'active',
             'billing' => in_array($request->input('billing'), ['all', 'unpaid', 'paid'], true) ? $request->input('billing') : 'all',
             'package' => mb_substr(trim((string) $request->input('package')), 0, 255),
@@ -40,6 +57,16 @@ class BroadcastController extends Controller
 
     private function recipientsQuery(array $f): Builder
     {
+        if ($f['audience'] !== 'customer') {
+            $q = Customer::query()->when($f['audience'] === 'outlet', fn ($w) => $w->outlets());
+
+            return match ($f['status']) {
+                'active' => $q->where('status', '!=', 'inactive'),
+                'inactive' => $q->where('status', 'inactive'),
+                default => $q,
+            };
+        }
+
         $q = Customer::query()->subscribers();
 
         match ($f['status']) {
@@ -65,7 +92,7 @@ class BroadcastController extends Controller
         return $q;
     }
 
-    /** Hitung penerima per kanal (pelanggan yang punya nomor / chat Telegram / email). */
+    /** Hitung penerima per kanal (yang punya nomor / chat Telegram / email), plus outlet yang nomornya masih kosong. */
     private function counts(array $f): array
     {
         $q = $this->recipientsQuery($f);
@@ -75,6 +102,9 @@ class BroadcastController extends Controller
             'whatsapp' => (clone $q)->whereNotNull('phone')->where('phone', '!=', '')->count(),
             'telegram' => (clone $q)->whereNotNull('telegram_chat_id')->count(),
             'email' => (clone $q)->whereNotNull('email')->where('email', '!=', '')->count(),
+            'no_phone' => $f['audience'] === 'customer' ? [] : (clone $q)->outlets()
+                ->where(fn ($w) => $w->whereNull('phone')->orWhere('phone', ''))->orderBy('name')->limit(20)->get(['id', 'name'])
+                ->map(fn ($o) => ['name' => $o->name, 'url' => route('customers.edit', $o->id)])->all(),
         ];
     }
 
@@ -82,6 +112,10 @@ class BroadcastController extends Controller
     {
         $business = $this->business();
         $notifier = Notifier::for($business);
+        // Setelah validasi gagal, pilihan penerima harus tetap sama (jangan kembali ke "Pelanggan")
+        if ($old = array_intersect_key((array) $request->old(), array_flip(['audience', 'status', 'billing', 'package', 'collector']))) {
+            $request->merge($old);
+        }
         $filters = $this->filters($request);
 
         $broadcasts = Broadcast::with('user:id,name')->latest('id')->limit(20)->get();
@@ -98,6 +132,8 @@ class BroadcastController extends Controller
             'collectors' => User::membersOf($business->id, ['kolektor'])->orderBy('users.name')->get(['users.id', 'users.name']),
             'delay' => $notifier->waDelay(),
             'vars' => Notifier::CUSTOMER_VARS,
+            'customerOnlyVars' => self::CUSTOMER_ONLY_VARS,
+            'audiences' => self::AUDIENCES,
             'sample' => ['usaha' => $business->name, 'info_bayar' => $notifier->paymentInfo(),
                 'link_portal' => ($business->portalBaseUrl() ?? rtrim((string) config('app.url'), '/')) . '/p/Xy7…'] + Notifier::SAMPLE,
             'broadcasts' => $broadcasts,
@@ -130,12 +166,20 @@ class BroadcastController extends Controller
         ]);
 
         $filters = $this->filters($request);
+        $noun = self::AUDIENCES[$filters['audience']];
+        if ($filters['audience'] !== 'customer') {
+            $text = $data['message'] . ($data['subject'] ?? '');
+            $bad = array_filter(self::CUSTOMER_ONLY_VARS, fn ($v) => str_contains($text, '{' . $v . '}'));
+            if ($bad) {
+                return back()->withInput()->with('error', 'Variabel {' . implode('}, {', $bad) . '} hanya berlaku untuk pelanggan. Hapus dari pesan, atau kirim ke Pelanggan saja.');
+            }
+        }
         $customers = $this->recipientsQuery($filters)->orderBy('name')->get();
         if ($customers->isEmpty()) {
-            return back()->withInput()->with('error', 'Tidak ada pelanggan yang cocok dengan filter.');
+            return back()->withInput()->with('error', "Tidak ada {$noun} yang cocok dengan filter.");
         }
         if ($customers->count() > self::MAX_RECIPIENTS) {
-            return back()->withInput()->with('error', 'Penerima terlalu banyak (' . $customers->count() . '). Persempit filter, maksimal ' . self::MAX_RECIPIENTS . ' pelanggan per broadcast.');
+            return back()->withInput()->with('error', 'Penerima terlalu banyak (' . $customers->count() . '). Persempit filter, maksimal ' . self::MAX_RECIPIENTS . ' penerima per broadcast.');
         }
 
         $broadcast = Broadcast::create([
@@ -153,10 +197,10 @@ class BroadcastController extends Controller
         $broadcast->update(['queued' => $queued]);
 
         if ($queued === 0) {
-            return redirect()->route('admin.broadcast.index')->with('error', 'Tidak ada pesan yang diantrekan: pelanggan terpilih belum punya nomor WhatsApp / Telegram / email untuk kanal yang dipilih.');
+            return redirect()->route('admin.broadcast.index')->with('error', "Tidak ada pesan yang diantrekan: {$noun} terpilih belum punya nomor WhatsApp / Telegram / email untuk kanal yang dipilih.");
         }
 
-        $msg = "Broadcast diantrekan: {$queued} pesan ke {$customers->count()} pelanggan.";
+        $msg = "Broadcast diantrekan: {$queued} pesan ke {$customers->count()} {$noun}.";
         if (in_array('whatsapp', $broadcast->channels, true)) {
             [$min, $max] = $notifier->waDelay();
             $minutes = (int) ceil($queued * (($min + $max) / 2) / 60);

@@ -9,6 +9,7 @@
         <p class="text-sm text-slate-500">{{ number_format($counts['all']) }} outlet voucher · tidak dihitung dalam batas paket pelanggan</p>
     </div>
     <div class="flex items-center gap-2">
+        <a href="{{ route('admin.broadcast.index', ['audience' => 'outlet']) }}" class="px-4 py-2 rounded-xl border border-slate-200 bg-white text-sm font-semibold text-slate-600 hover:bg-slate-50">Broadcast</a>
         @if($network)
             <a href="{{ route('reports.vouchers') }}" class="px-4 py-2 rounded-xl border border-slate-200 bg-white text-sm font-semibold text-slate-600 hover:bg-slate-50">Analisa Voucher</a>
         @else
