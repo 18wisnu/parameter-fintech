@@ -16,6 +16,8 @@ class SendNotification implements ShouldQueue
 
     public int $tries = 1; // gagal dicatat di riwayat; tidak dicoba ulang supaya tidak terkirim ganda
 
+    public int $timeout = 85; // gambar (50 dtk) + teks pengganti (30 dtk); harus di bawah retry_after antrean (90)
+
     public function __construct(public int $logId)
     {
     }

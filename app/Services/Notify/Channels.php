@@ -94,7 +94,8 @@ class Channels
 
                 return;
             } catch (\Throwable $e) {
-                $this->warning = 'Banner tidak terkirim (' . mb_substr($e->getMessage(), 0, 300) . '); pesan dikirim sebagai teks.';
+                $slow = $e instanceof \Illuminate\Http\Client\ConnectionException || str_contains($e->getMessage(), 'deadline exceeded');
+                $this->warning = 'Banner tidak terkirim (' . ($slow ? 'unggah gambar ke WhatsApp terlalu lama' : mb_substr($e->getMessage(), 0, 300)) . '); pesan dikirim sebagai teks.';
             }
         }
 
@@ -174,9 +175,9 @@ class Channels
         return Http::withOptions(NetworkGuard::httpOptions((string) $c['url'], $this->business->allowsPrivateNetwork()))->timeout($timeout);
     }
 
-    private function gowaRequest(array $c)
+    private function gowaRequest(array $c, int $timeout = 30)
     {
-        $req = $this->gateway($c, 30)->acceptJson();
+        $req = $this->gateway($c, $timeout)->acceptJson();
         if (filled($c['username'] ?? null) || filled($c['token'] ?? null)) {
             $req = $req->withBasicAuth((string) ($c['username'] ?? ''), (string) ($c['token'] ?? ''));
         }
@@ -203,7 +204,9 @@ class Channels
 
                 return;
             case 'gowa':
-                $res = $this->gowaRequest($c)->asMultipart()->post(rtrim($c['url'], '/') . '/send/image', [
+                // Go-WhatsApp sendiri menyerah setelah ±45 detik. Tunggu sampai ada jawaban pasti: kalau kita berhenti lebih dulu
+                // lalu mengirim teks, gambar yang ternyata berhasil membuat pelanggan menerima pesan dobel.
+                $res = $this->gowaRequest($c, 50)->asMultipart()->post(rtrim($c['url'], '/') . '/send/image', [
                     'phone' => $phone . '@s.whatsapp.net', 'caption' => $caption, 'image_url' => $image, 'compress' => 'false',
                 ]);
                 $json = $res->json() ?? [];

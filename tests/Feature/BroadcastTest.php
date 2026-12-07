@@ -201,6 +201,25 @@ class BroadcastTest extends TestCase
         $this->actingAs($this->owner)->post(route('invoices.notify', $foreign->id), ['kind' => 'reminder'])->assertNotFound();
     }
 
+    public function test_slow_banner_upload_falls_back_to_text_with_clear_note(): void
+    {
+        $this->business->forceFill(['notification_channels' => ['whatsapp' => ['provider' => 'gowa', 'url' => 'https://wa.gowa.test']]])->save();
+        $texts = 0;
+        Http::fake([
+            'wa.gowa.test/send/image' => fn () => throw new \Illuminate\Http\Client\ConnectionException('cURL error 28: Operation timed out'),
+            'wa.gowa.test/send/message' => function () use (&$texts) {
+                $texts++;
+
+                return Http::response(['code' => 'SUCCESS']);
+            },
+        ]);
+        $log = NotificationLog::create(['business_id' => $this->business->id, 'event' => 'manual', 'channel' => 'whatsapp', 'recipient' => '081233334444',
+            'message' => 'Halo', 'image' => 'https://app.test/b.jpg', 'status' => 'queued']);
+        (new SendNotification($log->id))->handle();
+
+        $this->assertSame(['sent', 'Banner tidak terkirim (unggah gambar ke WhatsApp terlalu lama); pesan dikirim sebagai teks.', 1], [$log->fresh()->status, $log->fresh()->error, $texts]);
+    }
+
     public function test_custom_message_and_bulk_reminders(): void
     {
         $budi = $this->customer();
