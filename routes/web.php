@@ -378,6 +378,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('customers/import', [CustomerController::class, 'import'])->name('customers.import');
     Route::put('/customers/{customer}/portal-password', [CustomerController::class, 'setPortalPassword'])->name('customers.portal.password');
     Route::post('/customers/{customer}/portal-token', [CustomerController::class, 'resetPortalToken'])->name('customers.portal.reset');
+    Route::get('/customers/{customer}/usage', [CustomerController::class, 'usage'])->middleware('throttle:30,1')->name('customers.usage');
     Route::resource('customers', CustomerController::class);
     Route::get('outlets', [\App\Http\Controllers\Admin\OutletController::class, 'index'])->name('outlets.index');
 
