@@ -78,8 +78,6 @@
     <dl class="bg-white rounded-2xl border border-slate-200/70 divide-y divide-slate-100 text-sm">
         @foreach(array_filter([
             'Login pertama' => $usage['first_login'] ? $date($usage['first_login']) . ' WIB' : 'Belum pernah login',
-            'Kecepatan' => $product['bandwidth_name'] ?? '—',
-            'Harga' => $public ? null : 'Rp ' . number_format((float) ($voucher['selling_price'] ?? $product['price'] ?? 0), 0, ',', '.'),
             'Outlet' => $public ? null : $voucher['entity']['name'] ?? '—',
             'Area login' => $public ? null : $voucher['restriction_name'] ?? 'Semua area',
             'Terkunci ke perangkat' => $public ? null : (!empty($voucher['mac_binding']) ? ($voucher['mac_address'] ?? 'Ya, saat login pertama') : 'Tidak'),
