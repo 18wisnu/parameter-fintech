@@ -98,6 +98,37 @@ class BroadcastTest extends TestCase
         $this->assertStringContainsString('Riwayat broadcast', $this->actingAs($this->owner)->get(route('admin.broadcast.index'))->getContent());
     }
 
+    public function test_broadcast_to_outlets_is_separate_from_customers(): void
+    {
+        $this->customer();
+        $outlet = $this->customer(['name' => 'Toko Berkah', 'type' => 'reseller', 'phone' => '0857 1111 2222', 'product_name' => null]);
+        $empty = $this->customer(['name' => 'Warung Tanpa HP', 'type' => 'reseller', 'phone' => null, 'product_name' => null, 'mixradius_entity_id' => '9']);
+        $this->customer(['name' => 'Outlet Tutup', 'type' => 'reseller', 'phone' => '0857 5555 6666', 'status' => 'inactive']);
+
+        $this->actingAs($this->owner)->get(route('outlets.index'))->assertSee(route('admin.broadcast.index', ['audience' => 'outlet']), false);
+        $this->get(route('admin.broadcast.count'))->assertJson(['total' => 1, 'no_phone' => []]);
+        $this->get(route('admin.broadcast.count', ['audience' => 'all']))->assertJson(['total' => 3, 'whatsapp' => 2]);
+        // Filter khusus pelanggan diabaikan untuk outlet
+        $this->get(route('admin.broadcast.count', ['audience' => 'outlet', 'billing' => 'unpaid', 'package' => 'Home 20M', 'status' => 'isolated']))
+            ->assertJson(['total' => 2, 'whatsapp' => 1, 'no_phone' => [['name' => 'Warung Tanpa HP', 'url' => route('customers.edit', $empty->id)]]]);
+
+        // Nomor outlet hasil sinkron bisa diisi dari tautan tersebut
+        $this->get(route('customers.edit', $empty))->assertOk();
+        $this->put(route('customers.update', $empty), ['name' => $empty->name, 'type' => 'reseller', 'package_fee' => 0, 'phone' => '0857 7777 8888'])->assertSessionHasNoErrors();
+        $this->assertSame('0857 7777 8888', $empty->fresh()->phone);
+
+        // Variabel khusus pelanggan ditolak, dan pilihan Outlet tidak kembali ke Pelanggan
+        $this->from(route('admin.broadcast.index'))->followingRedirects()
+            ->post(route('admin.broadcast.store'), ['audience' => 'outlet', 'channels' => ['whatsapp'], 'message' => 'Paket {paket}'])
+            ->assertSee('hanya berlaku untuk pelanggan')->assertViewHas('filters', fn ($f) => $f['audience'] === 'outlet');
+        $this->assertSame(0, Broadcast::count());
+
+        $this->post(route('admin.broadcast.store'), ['audience' => 'outlet', 'channels' => ['whatsapp'], 'message' => 'Halo {nama}, stok baru.']);
+        $this->assertSame(['Halo Toko Berkah, stok baru.', 'Halo Warung Tanpa HP, stok baru.'], NotificationLog::orderBy('id')->pluck('message')->all());
+        $this->assertSame('outlet', Broadcast::first()->filters['audience']);
+        $this->get(route('admin.broadcast.index'))->assertSee('2 outlet');
+    }
+
     public function test_unconfigured_channel_and_empty_filter_are_rejected(): void
     {
         $this->customer();
