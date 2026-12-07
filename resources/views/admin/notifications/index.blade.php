@@ -207,7 +207,7 @@
                     <td class="px-4 py-2.5 text-slate-600">{{ $log->recipient_name }} <span class="text-xs text-slate-400">{{ $log->recipient }}</span></td>
                     <td class="px-4 py-2.5">
                         <span class="px-2 py-0.5 rounded-md text-xs font-semibold {{ $statusTone[$log->status] ?? '' }}">{{ $statusLabel[$log->status] ?? $log->status }}</span>
-                        @if($log->error)<div class="text-xs text-rose-600 mt-0.5 max-w-xs">{{ $log->error }}</div>@endif
+                        @if($log->error)<div class="text-xs {{ $log->status === 'sent' ? 'text-amber-700' : 'text-rose-600' }} mt-0.5 max-w-xs">{{ $log->error }}</div>@endif
                     </td>
                 </tr>
                 @empty

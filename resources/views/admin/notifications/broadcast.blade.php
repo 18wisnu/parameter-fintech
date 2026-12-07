@@ -113,7 +113,7 @@
                 @endforeach
             </div>
             <div class="mt-4 rounded-xl border border-dashed border-slate-200 p-3">
-                <label class="{{ $lbl }}">Banner gambar <span class="font-normal text-slate-400">(opsional · JPG/PNG/WebP, maks. 1 MB)</span></label>
+                <label class="{{ $lbl }}">Banner gambar <span class="font-normal text-slate-400">(opsional · JPG/PNG/WebP, otomatis diperkecil)</span></label>
                 <input type="file" name="banner" accept="image/jpeg,image/png,image/webp" x-ref="banner" @change="pickBanner($event)"
                        class="block w-full text-xs text-slate-600 file:mr-3 file:px-3 file:py-1.5 file:rounded-lg file:border-0 file:bg-sky-50 file:text-sky-700 file:font-semibold">
                 <button type="button" x-show="banner" x-cloak @click="banner = null; $refs.banner.value = ''" class="mt-2 text-xs font-semibold text-rose-600 hover:underline">Hapus banner</button>
@@ -229,8 +229,8 @@ function broadcastForm(f, counts, ready, sample, delay, countUrl) {
             return m < 60 ? `±${m} menit` : `±${Math.floor(m / 60)} jam ${m % 60} menit`;
         },
         confirmText() { return `Kirim broadcast ke ${this.c.total} ${this.noun()} (${this.recipients()} pesan)?`; },
-        pickBanner(e) {
-            const file = e.target.files[0];
+        async pickBanner(e) {
+            const file = await shrinkBanner(e.target);
             if (!file) return;
             if (file.size > 1024 * 1024) { alert('Ukuran banner maksimal 1 MB.'); e.target.value = ''; return; }
             this.banner = URL.createObjectURL(file);
