@@ -7,9 +7,11 @@ use App\Notifications\NewCustomerNotification;
 use App\Models\Business;
 use App\Models\User;
 use App\Models\Customer;
+use App\Services\Mixradius\CustomerUsage;
 use App\Services\Mixradius\MixradiusClient;
 use App\Services\Mixradius\MixradiusException;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Validation\Rule;
 use App\Exports\CustomersExport;
 use App\Imports\CustomersImport;
@@ -82,7 +84,31 @@ class CustomerController extends Controller
             }
         }
 
-        return view('admin.customers.show', compact('customer', 'invoices', 'remote', 'remoteError'));
+        $services = collect($remote['services'] ?? []);
+        $service = $services->firstWhere('service_id', $customer->mixradius_service_id) ?? $services->first();
+        $term = CustomerUsage::term($service ? ($service['expiry_date'] ?? null) : $customer->due_date, $service);
+        $hasUsage = $customer->mixradius_username && $business->hasMixradius();
+
+        return view('admin.customers.show', compact('customer', 'invoices', 'remote', 'remoteError', 'term', 'hasUsage'));
+    }
+
+    /** Potongan halaman: pemakaian data & grafik trafik dari riwayat sesi di server (cache 5 menit). */
+    public function usage(Customer $customer)
+    {
+        $business = $this->business();
+        abort_unless($customer->mixradius_username && $business->hasMixradius(), 404);
+
+        $usage = $error = null;
+        try {
+            $username = $customer->mixradius_username;
+            $sessions = Cache::remember("customer-usage:{$business->id}:{$customer->id}:" . md5($username), 300, fn () => MixradiusClient::forBusiness($business)
+                ->get('/v1/radius/sessions/' . rawurlencode($username), ['limit' => 500])['sessions'] ?? []);
+            $usage = CustomerUsage::summarize($sessions);
+        } catch (MixradiusException $e) {
+            $error = $e->getMessage();
+        }
+
+        return view('admin.customers._usage', compact('usage', 'error'));
     }
 
     public function create(Request $request)

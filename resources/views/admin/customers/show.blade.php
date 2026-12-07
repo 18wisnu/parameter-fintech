@@ -197,7 +197,7 @@
                     <dl class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-sm">
                         <div><dt class="text-xs text-slate-400">Paket</dt><dd class="text-slate-700">{{ $s['product_name'] ?? '—' }}<div class="text-xs text-slate-400">{{ $s['bandwidth_name'] ?? '' }}</div></dd></div>
                         <div><dt class="text-xs text-slate-400">Harga</dt><dd class="text-slate-700">Rp {{ number_format($s['price'] ?? 0, 0, ',', '.') }}<div class="text-xs text-slate-400">{{ Customer::BILLING_TYPES[$s['billing_type'] ?? ''] ?? '' }} · {{ Customer::BILLING_CYCLES[$s['billing_cycle'] ?? ''] ?? '' }}</div></dd></div>
-                        <div><dt class="text-xs text-slate-400">Aktif sampai</dt><dd class="text-slate-700">{{ $fmtDate($s['expiry_date'] ?? null) }}</dd></div>
+                        @if(count($services) > 1)<div><dt class="text-xs text-slate-400">Aktif sampai</dt><dd class="text-slate-700">{{ $fmtDate($s['expiry_date'] ?? null) }}</dd></div>@endif
                         <div><dt class="text-xs text-slate-400">Area / ODP</dt><dd class="text-slate-700">{{ $s['area_name'] ?? '—' }}<div class="text-xs text-slate-400">{{ $s['odp_name'] ?? '' }}</div></dd></div>
                         @if(!empty($s['ip_address']) || !empty($s['mac_address']))
                         <div class="col-span-2"><dt class="text-xs text-slate-400">IP / MAC</dt><dd class="text-slate-700 font-mono text-xs">{{ $s['ip_address'] ?? '—' }} · {{ $s['mac_address'] ?? '—' }}</dd></div>
@@ -211,21 +211,34 @@
                 <div><dt class="text-xs text-slate-400">Jenis</dt><dd class="text-slate-700">{{ Customer::TYPES[$customer->type] ?? '—' }}</dd></div>
                 <div><dt class="text-xs text-slate-400">Paket</dt><dd class="text-slate-700">{{ $customer->product_name ?: '—' }}<div class="text-xs text-slate-400">{{ $customer->bandwidth }}</div></dd></div>
                 <div><dt class="text-xs text-slate-400">Harga / bulan</dt><dd class="text-slate-700">Rp {{ number_format($customer->package_fee, 0, ',', '.') }}</dd></div>
-                <div><dt class="text-xs text-slate-400">Jatuh tempo</dt><dd class="text-slate-700">{{ $fmtDate($customer->due_date) }}</dd></div>
                 @if($customer->mixradius_username)
                 <div><dt class="text-xs text-slate-400">Username</dt><dd class="text-slate-700 font-mono">{{ $customer->mixradius_username }}</dd></div>
                 @endif
             </dl>
         @endif
 
-        <dl class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-sm mt-4 pt-4 border-t border-slate-50">
-            <div><dt class="text-xs text-slate-400">Kolektor</dt><dd class="text-slate-700">{{ $customer->collector->name ?? '—' }}</dd></div>
-            <div><dt class="text-xs text-slate-400">Diskon / bulan</dt><dd class="text-slate-700">{{ $customer->discount > 0 ? 'Rp ' . number_format($customer->discount, 0, ',', '.') : '—' }}</dd></div>
-            <div><dt class="text-xs text-slate-400">Biaya pasang</dt><dd class="text-slate-700">{{ $customer->installation_fee > 0 ? 'Rp ' . number_format($customer->installation_fee, 0, ',', '.') . ($customer->installation_billed ? ' (sudah ditagih)' : ' (belum ditagih)') : '—' }}</dd></div>
-            @if($customer->start_date)
-            <div><dt class="text-xs text-slate-400">Mulai berlangganan</dt><dd class="text-slate-700">{{ $fmtDate($customer->start_date) }}</dd></div>
-            @endif
+        @if(!$customer->isOutlet())
+        <dl class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-sm mt-4">
+            @foreach($term as $label => [$value, $note])
+            <div class="rounded-xl bg-slate-50 px-3 py-2.5">
+                <dt class="text-xs text-slate-500">{{ $label }}</dt>
+                <dd class="font-bold text-slate-800">{{ $value }}@if($note)<span class="block text-xs font-normal text-slate-500">{{ $note }}</span>@endif</dd>
+            </div>
+            @endforeach
         </dl>
+        @if($hasUsage)
+        <div class="mt-3" x-data="{ html: '<p class=&quot;text-xs text-slate-500 py-6 text-center&quot;>Memuat pemakaian data…</p>' }"
+             x-init="fetch(@js(route('customers.usage', $customer))).then(r => r.ok ? r.text() : Promise.reject()).then(t => html = t).catch(() => html = '<p class=&quot;text-xs text-slate-500&quot;>Pemakaian data belum bisa dimuat. Muat ulang halaman untuk mencoba lagi.</p>')"
+             x-html="html"></div>
+        @endif
+        @endif
+
+        <p class="flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-500 mt-4 pt-3 border-t border-slate-100">
+            <span>Kolektor: <b class="font-semibold text-slate-600">{{ $customer->collector->name ?? '—' }}</b></span>
+            <span>Diskon / bulan: <b class="font-semibold text-slate-600">{{ $customer->discount > 0 ? 'Rp ' . number_format($customer->discount, 0, ',', '.') : '—' }}</b></span>
+            <span>Biaya pasang: <b class="font-semibold text-slate-600">{{ $customer->installation_fee > 0 ? 'Rp ' . number_format($customer->installation_fee, 0, ',', '.') . ($customer->installation_billed ? ' (sudah ditagih)' : ' (belum ditagih)') : '—' }}</b></span>
+            @if($customer->start_date)<span>Mulai berlangganan: <b class="font-semibold text-slate-600">{{ $fmtDate($customer->start_date) }}</b></span>@endif
+        </p>
     </div>
 </div>
 
