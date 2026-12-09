@@ -66,6 +66,15 @@
                 <option value="Async" @selected(old('nas_port_type') === 'Async')>Async</option>
             </select>
         </div>
+        @if($outlets->isNotEmpty())
+        <div class="sm:col-span-2">
+            <label class="{{ $label }}">Outlet / Mitra Pemilik (opsional)</label>
+            <select name="outlet_id" class="{{ $input }}">
+                <option value="">— Usaha sendiri —</option>
+                @foreach($outlets as $o)<option value="{{ $o->id }}" @selected(old('outlet_id') == $o->id)>{{ $o->name }}</option>@endforeach
+            </select>
+        </div>
+        @endif
         <div class="sm:col-span-2">
             <label class="{{ $label }}">Catatan</label>
             <input type="text" name="notes" maxlength="1000" value="{{ old('notes') }}" placeholder="mis. Pasang Sabtu pagi, rumah cat hijau" class="{{ $input }}">

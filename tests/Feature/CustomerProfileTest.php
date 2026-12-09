@@ -115,6 +115,42 @@ class CustomerProfileTest extends TestCase
         $this->assertSame('Home 20Mbps', $c->product_name);
     }
 
+    public function test_network_registration_follows_server_fields(): void
+    {
+        $this->connect();
+        Http::fake([
+            'panel.test/api/v1/products/catalog*' => Http::response(['success' => true, 'data' => ['items' => [
+                ['id' => 12, 'name' => 'Hotspot Bulanan', 'type' => 'hotspot', 'price' => 100000],
+            ], 'total_pages' => 1]]),
+            'panel.test/api/v1/customers' => Http::response(['success' => true, 'data' => [
+                'customer_id' => 16, 'customer_code' => 'CUST016', 'service_id' => 43, 'service_username' => 'CUST016', 'entity_id' => 9,
+            ]], 201),
+        ]);
+        $outlet = $this->customer(['name' => 'Outlet Mawar', 'type' => Customer::OUTLET_TYPE, 'mixradius_entity_id' => '9', 'package_fee' => 0]);
+
+        $this->actingAs($this->owner)->get(route('customers.create'))->assertOk()
+            ->assertSee('Outlet Mawar')->assertSee('Dibuat otomatis oleh server')->assertSee('login hotspot');
+
+        // Nama terlalu panjang & password terlalu pendek ditolak sebelum dikirim
+        $this->post(route('customers.store'), [
+            'name' => str_repeat('A', 101), 'product_id' => 12, 'billing_type' => 'prepaid', 'billing_cycle' => 'monthly', 'portal_password' => '123',
+        ])->assertSessionHasErrors(['name', 'portal_password']);
+
+        $this->post(route('customers.store'), [
+            'name' => 'Sari', 'customer_id' => 'MANUAL-1', 'product_id' => 12, 'billing_type' => 'postpaid', 'billing_cycle' => 'monthly',
+            'subscription_type' => 'non_regular', 'portal_password' => 'rahasia1', 'outlet_id' => $outlet->id, 'phone' => '0812-3456-7890',
+        ])->assertRedirect()->assertSessionHas('success');
+
+        Http::assertSent(fn (Request $r) => $r->method() === 'POST' && str_ends_with($r->url(), '/api/v1/customers')
+            && $r['portal_password'] === 'rahasia1' && $r['entity_id'] === 9 && $r['subscription_type'] === 'non_regular'
+            && $r['billing_type'] === 'prepaid' && $r['phone'] === '6281234567890' && !isset($r['customer_id']));
+
+        $c = Customer::where('name', 'Sari')->firstOrFail();
+        $this->assertSame('CUST016', $c->customer_id);
+        $this->assertSame('hotspot', $c->type);
+        $this->assertSame('prepaid', $c->billing_type);
+    }
+
     public function test_linked_customer_profile_is_pushed_and_service_fields_locked(): void
     {
         $this->connect();
