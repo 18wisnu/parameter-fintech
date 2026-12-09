@@ -6,10 +6,12 @@ use App\Http\Controllers\Controller;
 use App\Models\Business;
 use App\Models\Deposit;
 use App\Models\Customer;
-use App\Models\Invoice;
+use App\Services\Finance\DepositAllocator;
 use App\Services\Finance\DepositProcessor;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 
 class DepositController extends Controller
 {
@@ -40,12 +42,20 @@ class DepositController extends Controller
         return view('mobile.deposits.create', compact('customers', 'preset'));
     }
 
+    // 1b. Status bayar pelanggan untuk form (sudah terbayar? pilihan 1/3/6/12 bulan)
+    public function status(Customer $customer)
+    {
+        return response()->json(DepositAllocator::summary($customer));
+    }
+
     // 2. Simpan setoran. Tanpa fitur konfirmasi, setoran langsung diterima & masuk buku kas.
     public function store(Request $request)
     {
         $request->validate([
             'amount' => 'required|numeric|min:1000',
             'customer_id' => 'required|integer',
+            'months' => 'nullable|integer|in:' . implode(',', DepositAllocator::MONTH_OPTIONS),
+            'prepay' => 'nullable|boolean',
             'notes' => 'nullable|string|max:255',
             'proof_image' => 'nullable|image|max:2048',
         ]);
@@ -56,23 +66,28 @@ class DepositController extends Controller
             ? $request->file('proof_image')->store('deposits', 'public')
             : null;
 
-        // Tagihan belum lunas yang paling lama dulu
-        $invoice = Invoice::where('customer_id', $customer->id)
-            ->where('status', 'unpaid')
-            ->orderBy('period_date')
-            ->first();
-
-        $description = $customer->name . ($request->notes ? ' (' . $request->notes . ')' : '');
-
-        $deposit = Deposit::create([
+        $attributes = [
             'user_id' => Auth::id(),
-            'customer_id' => $customer->id,
-            'invoice_id' => $invoice?->id,
             'amount' => $request->amount,
-            'description' => $description,
+            'description' => $customer->name . ($request->notes ? ' (' . $request->notes . ')' : ''),
             'proof_image' => $path,
             'status' => 'pending',
-        ]);
+        ];
+
+        if (DepositAllocator::billable($customer)) {
+            // Pelanggan bulanan: setoran melunasi periode tertentu; ditolak bila sudah terbayar
+            try {
+                $deposit = DepositAllocator::createDeposit($customer, $attributes, (int) ($request->months ?: 1), $request->boolean('prepay'));
+            } catch (ValidationException $e) {
+                if ($path) {
+                    Storage::disk('public')->delete($path);
+                }
+                throw $e;
+            }
+        } else {
+            // Outlet voucher dll.: tidak terkait tagihan
+            $deposit = Deposit::create($attributes + ['customer_id' => $customer->id, 'invoice_id' => null]);
+        }
 
         $business = Business::find(Auth::user()->current_business_id);
         if ($business && !$business->feature('deposit_approval')) {

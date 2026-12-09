@@ -74,8 +74,9 @@ class InvoiceGenerator
     /**
      * Buat satu tagihan untuk pelanggan & periode (tanpa cek duplikat/masa aktif).
      * Null bila pelanggan belum mulai berlangganan atau total tagihan nol.
+     * $notify = false untuk tagihan yang langsung dibayar (setoran beberapa bulan di muka).
      */
-    public function createFor(Customer $customer, Carbon $period): ?Invoice
+    public function createFor(Customer $customer, Carbon $period, bool $notify = true): ?Invoice
     {
         $period = $period->copy()->startOfMonth();
         $calc = self::lines($customer, $period);
@@ -101,6 +102,10 @@ class InvoiceGenerator
 
             return $invoice;
         });
+
+        if (!$notify) {
+            return $invoice;
+        }
 
         $notifier = \App\Services\Notify\Notifier::for($this->business);
         $notifier->toCustomer('invoice_created', $customer, $notifier->invoiceVars($invoice), "invoice:{$invoice->id}");
@@ -168,11 +173,17 @@ class InvoiceGenerator
      */
     public function reconcile(): int
     {
-        $pendingInvoiceIds = Deposit::withoutGlobalScope('tenant')
-            ->where('business_id', $this->business->id)
-            ->where('status', 'pending')
-            ->whereNotNull('invoice_id')
-            ->pluck('invoice_id');
+        // Tagihan yang sedang dipegang setoran menunggu konfirmasi tidak di-void
+        $pendingInvoiceIds = \Illuminate\Support\Facades\DB::table('deposit_invoice')
+            ->join('deposits', 'deposits.id', '=', 'deposit_invoice.deposit_id')
+            ->where('deposits.business_id', $this->business->id)
+            ->where('deposits.status', 'pending')
+            ->pluck('deposit_invoice.invoice_id')
+            ->merge(Deposit::withoutGlobalScope('tenant')
+                ->where('business_id', $this->business->id)
+                ->where('status', 'pending')
+                ->whereNotNull('invoice_id')
+                ->pluck('invoice_id'));
 
         $open = Invoice::withoutGlobalScope('tenant')
             ->where('business_id', $this->business->id)
