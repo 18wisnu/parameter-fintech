@@ -97,7 +97,7 @@ class CustomerController extends Controller
     /** Paket voucher outlet: setoran terakhir beserta isi paketnya, ringkasan selisih, perkiraan sisa. */
     private function outletPackages(Customer $customer, \App\Models\Business $business): array
     {
-        $deposits = \App\Models\Deposit::where('customer_id', $customer->id)->where('status', 'approved')
+        $deposits = \App\Models\Deposit::with('voucherLines')->where('customer_id', $customer->id)->where('status', 'approved')
             ->latest('approved_at')->latest('id')->limit(20)->get();
         $stock = \App\Http\Controllers\Admin\OutletController::serverStock($business);
 

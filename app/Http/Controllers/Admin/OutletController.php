@@ -69,7 +69,7 @@ class OutletController extends Controller
         ]);
     }
 
-    /** Aturan keuntungan outlet per voucher (persen atau rupiah) dan harga jual satuan yang biasa dibeli. */
+    /** Aturan keuntungan outlet per voucher: persen dari harga voucher, atau rupiah per voucher. */
     public function updateMargin(Request $request, Customer $customer)
     {
         abort_unless($customer->isOutlet(), 404);
@@ -77,7 +77,6 @@ class OutletController extends Controller
         $data = $request->validate([
             'voucher_margin_type' => 'nullable|in:' . implode(',', array_keys(OutletVoucherPackages::MARGIN_TYPES)),
             'voucher_margin_value' => 'nullable|numeric|min:0|max:10000000|required_with:voucher_margin_type',
-            'voucher_unit_price' => 'nullable|numeric|min:0|max:10000000',
         ]);
         if (($data['voucher_margin_type'] ?? null) === 'percent' && (float) $data['voucher_margin_value'] > 100) {
             return back()->withErrors(['voucher_margin_value' => 'Persen keuntungan maksimal 100.']);
@@ -97,15 +96,8 @@ class OutletController extends Controller
         $deposit->loadMissing('customer');
         abort_unless($deposit->customer?->isOutlet() && $deposit->customer->business_id === $deposit->business_id, 404);
 
-        $data = $request->validate([
-            'voucher_qty' => 'nullable|integer|min:1|max:100000',
-            'voucher_unit_price' => 'nullable|numeric|min:100|max:10000000|required_with:voucher_qty',
-        ]);
-        if (empty($data['voucher_qty'])) {
-            $data = ['voucher_qty' => null, 'voucher_unit_price' => null];
-        }
-
-        $deposit->update($data);
+        $request->validate(OutletVoucherPackages::rules());
+        OutletVoucherPackages::saveLines($deposit, OutletVoucherPackages::cleanLines($request->input('lines')));
 
         return back()->with('success', 'Isi paket setoran diperbarui.');
     }

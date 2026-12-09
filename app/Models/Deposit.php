@@ -17,8 +17,6 @@ class Deposit extends Model
         'customer_id',
         'invoice_id',
         'months',      // jumlah bulan yang dibayar sekaligus (1, 3, 6, 12)
-        'voucher_qty',        // outlet: jumlah voucher dalam paket yang dibayar
-        'voucher_unit_price', // outlet: harga jual satuan voucher (nilai voucher saat dipakai)
         'amount',
         'description',
         'proof_image',
@@ -29,8 +27,6 @@ class Deposit extends Model
 
     protected $casts = [
         'approved_at' => 'datetime',
-        'voucher_qty' => 'integer',
-        'voucher_unit_price' => 'float',
     ];
 
     public function auditLabel(): string
@@ -63,6 +59,12 @@ class Deposit extends Model
     {
         return $this->belongsToMany(Invoice::class)->withoutGlobalScopes()
             ->withPivot('amount')->withTimestamps()->orderBy('period_date');
+    }
+
+    /** Outlet: isi paket voucher yang dibayar, per jenis voucher. */
+    public function voucherLines()
+    {
+        return $this->hasMany(DepositVoucherLine::class)->orderBy('unit_price');
     }
 
     public function approver()
