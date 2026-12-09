@@ -89,7 +89,23 @@ class CustomerController extends Controller
         $term = CustomerUsage::term($service ? ($service['expiry_date'] ?? null) : $customer->due_date, $service);
         $hasUsage = $customer->mixradius_username && $business->hasMixradius();
 
-        return view('admin.customers.show', compact('customer', 'invoices', 'remote', 'remoteError', 'term', 'hasUsage'));
+        $outlet = $customer->isOutlet() ? $this->outletPackages($customer, $business) : null;
+
+        return view('admin.customers.show', compact('customer', 'invoices', 'remote', 'remoteError', 'term', 'hasUsage', 'outlet'));
+    }
+
+    /** Paket voucher outlet: setoran terakhir beserta isi paketnya, ringkasan selisih, perkiraan sisa. */
+    private function outletPackages(Customer $customer, \App\Models\Business $business): array
+    {
+        $deposits = \App\Models\Deposit::where('customer_id', $customer->id)->where('status', 'approved')
+            ->latest('approved_at')->latest('id')->limit(20)->get();
+        $stock = \App\Http\Controllers\Admin\OutletController::serverStock($business);
+
+        return [
+            'deposits' => $deposits,
+            'summary' => \App\Services\Finance\OutletVoucherPackages::summarize([$customer->id])->get($customer->id),
+            'serverStock' => $customer->mixradius_entity_id !== null ? ($stock[(string) $customer->mixradius_entity_id] ?? null) : null,
+        ];
     }
 
     /** Potongan halaman: pemakaian data & grafik trafik dari riwayat sesi di server (cache 5 menit). */

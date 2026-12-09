@@ -100,6 +100,9 @@ class Customer extends Model
         'mixradius_username',
         'mixradius_entity_id',
         'mixradius_synced_at',
+        'voucher_margin_type',
+        'voucher_margin_value',
+        'voucher_unit_price',
     ];
 
     protected $hidden = ['portal_password', 'portal_token'];
@@ -112,6 +115,8 @@ class Customer extends Model
         'start_date' => 'date',
         'latitude' => 'float',
         'longitude' => 'float',
+        'voucher_margin_value' => 'float',
+        'voucher_unit_price' => 'float',
     ];
 
     /** Sinkron otomatis (scheduler) memperbarui pelanggan tiap jam: tidak dicatat di jejak audit. */
