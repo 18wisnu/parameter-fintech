@@ -8,6 +8,7 @@ use App\Models\Deposit;
 use App\Models\Customer;
 use App\Services\Finance\DepositAllocator;
 use App\Services\Finance\DepositProcessor;
+use App\Services\Finance\OutletVoucherPackages;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
@@ -39,7 +40,27 @@ class DepositController extends Controller
             'group' => $selected ? ($selected->type === 'reseller' ? 'VOUCHER' : 'MONTHLY') : null,
         ];
 
-        return view('mobile.deposits.create', compact('customers', 'preset'));
+        return view('mobile.deposits.create', compact('customers', 'preset') + ['voucherTypes' => $this->voucherTypes()]);
+    }
+
+    /**
+     * Jenis voucher hotspot dari server (nama & harga jual) untuk isian paket outlet.
+     * Tanpa server / gagal: kosong, petugas mengetik harga sendiri.
+     */
+    private function voucherTypes(): array
+    {
+        $business = Business::find(Auth::user()->current_business_id);
+        if (!$business || !$business->hasMixradius()) {
+            return [];
+        }
+        try {
+            return collect(\App\Services\Mixradius\MixradiusClient::cachedCatalog($business, 'hotspot'))
+                ->filter(fn ($p) => (float) ($p['price'] ?? 0) > 0)
+                ->map(fn ($p) => ['id' => (int) $p['id'], 'name' => (string) ($p['name'] ?? ''), 'price' => (float) $p['price']])
+                ->sortBy('price')->values()->all();
+        } catch (\Throwable) {
+            return [];
+        }
     }
 
     // 1b. Status bayar pelanggan untuk form (sudah terbayar? pilihan 1/3/6/12 bulan)
@@ -58,10 +79,7 @@ class DepositController extends Controller
             'prepay' => 'nullable|boolean',
             'notes' => 'nullable|string|max:255',
             'proof_image' => 'nullable|image|max:2048',
-            // Outlet: isi paket voucher (opsional) untuk menghitung selisih nilai voucher vs harga paket
-            'voucher_qty' => 'nullable|integer|min:1|max:100000',
-            'voucher_unit_price' => 'nullable|numeric|min:100|max:10000000|required_with:voucher_qty',
-        ]);
+        ] + OutletVoucherPackages::rules()); // outlet: isi paket per jenis voucher (opsional)
 
         $customer = Customer::findOrFail($request->customer_id); // tenant scope: hanya pelanggan unit ini
 
@@ -89,13 +107,10 @@ class DepositController extends Controller
             }
         } else {
             // Outlet voucher dll.: tidak terkait tagihan
-            $package = [];
-            if ($customer->isOutlet() && $request->filled('voucher_qty')) {
-                $package = ['voucher_qty' => (int) $request->voucher_qty, 'voucher_unit_price' => (float) $request->voucher_unit_price];
-                // Harga satuan terakhir jadi isian bawaan setoran berikutnya
-                $customer->forceFill(['voucher_unit_price' => $package['voucher_unit_price']])->saveQuietly();
+            $deposit = Deposit::create($attributes + ['customer_id' => $customer->id, 'invoice_id' => null]);
+            if ($customer->isOutlet() && ($lines = OutletVoucherPackages::cleanLines($request->input('lines')))) {
+                OutletVoucherPackages::saveLines($deposit, $lines);
             }
-            $deposit = Deposit::create($attributes + $package + ['customer_id' => $customer->id, 'invoice_id' => null]);
         }
 
         $business = Business::find(Auth::user()->current_business_id);

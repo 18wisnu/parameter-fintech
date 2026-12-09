@@ -43,7 +43,7 @@
                     @foreach($customers as $c)
                         {{-- Atribut data-type inilah yang akan dibaca oleh Javascript di bawah --}}
                         <option value="{{ $c->id }}" data-type="{{ $c->type === 'reseller' ? 'VOUCHER' : 'MONTHLY' }}" data-status-url="{{ route('mobile.deposits.status', $c->id) }}"
-                            @if($c->isOutlet()) data-unit-price="{{ (float) $c->voucher_unit_price ?: '' }}" data-margin-type="{{ $c->voucher_margin_type }}" data-margin-value="{{ (float) $c->voucher_margin_value ?: '' }}" @endif
+                            @if($c->isOutlet()) data-margin-type="{{ $c->voucher_margin_type }}" data-margin-value="{{ (float) $c->voucher_margin_value ?: '' }}" @endif
                             @selected(old('customer_id', $preset['customer_id']) == $c->id)>
                             {{ $c->name }}{{ $c->displayCode() ? ' · ' . $c->displayCode() : '' }} ({{ \App\Models\Customer::TYPES[$c->type] ?? strtoupper($c->type) }})
                         </option>
@@ -52,21 +52,41 @@
             </div>
 
 
-            {{-- Outlet: isi paket voucher yang dibayar (opsional) --}}
-            <div id="package_box" class="mb-4 hidden p-4 rounded-lg bg-sky-50 border border-sky-200">
+            {{-- Outlet: isi paket voucher yang dibayar (opsional), bisa beberapa jenis harga --}}
+            @php
+                $oldLines = collect(old('lines', []))->filter(fn ($l) => is_array($l))->values()->all();
+                $startLines = $oldLines ?: [['product_id' => '', 'product_name' => '', 'qty' => '', 'unit_price' => '']];
+            @endphp
+            <div id="package_box" class="mb-4 hidden p-4 rounded-lg bg-sky-50 border border-sky-200"
+                 x-data="voucherPackage(@js($voucherTypes), @js($startLines))" x-init="init()">
                 <p class="text-sm font-bold text-sky-900 mb-1">Isi paket voucher (opsional)</p>
-                <p class="text-xs text-sky-800 mb-3">Isi bila outlet membeli voucher borongan. Dipakai untuk menghitung selisih nilai voucher dengan harga paket.</p>
-                <div class="grid grid-cols-2 gap-3">
-                    <div>
-                        <label class="block text-gray-700 text-xs font-bold mb-1">Jumlah voucher</label>
-                        <input type="number" name="voucher_qty" id="input_qty" min="1" value="{{ old('voucher_qty') }}" class="w-full px-3 py-3 border rounded-lg text-lg font-bold text-gray-700" placeholder="200">
+                <p class="text-xs text-sky-800 mb-3">Isi bila outlet membeli voucher borongan. Satu baris untuk tiap jenis harga voucher.</p>
+
+                <template x-for="(line, i) in lines" :key="line.key">
+                    <div class="mb-3 p-3 rounded-lg bg-white border border-sky-100">
+                        <div class="flex items-center gap-2 mb-2">
+                            <select x-show="types.length" x-model="line.product_id" @change="pick(line)" :name="`lines[${i}][product_id]`" class="flex-1 px-2 py-2 border rounded-lg bg-white text-sm">
+                                <option value="">Jenis voucher…</option>
+                                <template x-for="t in types" :key="t.id"><option :value="String(t.id)" x-text="t.name + ' · ' + rupiah(t.price)"></option></template>
+                            </select>
+                            <input type="hidden" :name="`lines[${i}][product_name]`" :value="line.product_name">
+                            <input x-show="!types.length" type="text" x-model="line.product_name" placeholder="Nama (mis. 1 hari)" class="flex-1 px-2 py-2 border rounded-lg text-sm">
+                            <button type="button" x-show="lines.length > 1" @click="remove(i)" class="px-2 text-red-500 text-lg leading-none">&times;</button>
+                        </div>
+                        <div class="grid grid-cols-2 gap-2">
+                            <div>
+                                <label class="block text-gray-700 text-xs font-bold mb-1">Jumlah</label>
+                                <input type="number" min="1" x-model="line.qty" @input="changed()" :name="`lines[${i}][qty]`" class="w-full px-3 py-2 border rounded-lg text-lg font-bold text-gray-700" placeholder="200">
+                            </div>
+                            <div>
+                                <label class="block text-gray-700 text-xs font-bold mb-1">Harga 1 voucher</label>
+                                <input type="number" min="100" x-model="line.unit_price" @input="changed()" :name="`lines[${i}][unit_price]`" class="w-full px-3 py-2 border rounded-lg text-lg font-bold text-gray-700" placeholder="3000">
+                            </div>
+                        </div>
                     </div>
-                    <div>
-                        <label class="block text-gray-700 text-xs font-bold mb-1">Harga 1 voucher (Rp)</label>
-                        <input type="number" name="voucher_unit_price" id="input_unit" min="100" value="{{ old('voucher_unit_price') }}" class="w-full px-3 py-3 border rounded-lg text-lg font-bold text-gray-700" placeholder="3000">
-                    </div>
-                </div>
-                <p id="package_info" class="text-sm text-sky-900 mt-3"></p>
+                </template>
+                <button type="button" @click="add()" class="w-full py-2 rounded-lg border-2 border-dashed border-sky-300 text-sky-700 font-bold text-sm">+ Tambah jenis voucher</button>
+                <p class="text-sm text-sky-900 mt-3" x-text="info"></p>
             </div>
 
             {{-- Status bayar pelanggan + pilihan bayar beberapa bulan (diisi otomatis setelah pelanggan dipilih) --}}
@@ -132,50 +152,54 @@
 
     {{-- Paket voucher outlet: nilai voucher, selisih, isian nominal dari aturan keuntungan outlet --}}
     <script>
-        (function () {
+        function voucherPackage(types, start) {
             const select = document.getElementById('select_pelanggan');
-            const box = document.getElementById('package_box');
-            const qty = document.getElementById('input_qty');
-            const unit = document.getElementById('input_unit');
-            const info = document.getElementById('package_info');
             const amount = document.getElementById('input_amount');
-            const rupiah = (n) => 'Rp ' + Math.round(n).toLocaleString('id-ID');
-            let amountTouched = amount.value !== '';
-            amount.addEventListener('input', () => { amountTouched = true; });
-
-            function outlet() {
-                const o = select.selectedOptions[0];
-                return o && o.dataset.type === 'VOUCHER' ? o : null;
-            }
-
-            function margin(o, price) {
-                const v = parseFloat(o.dataset.marginValue || '0');
-                if (!o.dataset.marginType || !v) return null;
-                return Math.min(price, o.dataset.marginType === 'percent' ? price * v / 100 : v);
-            }
-
-            function render(fromSelect) {
-                const o = outlet();
-                box.classList.toggle('hidden', !o);
-                if (!o) return;
-                if (fromSelect && unit.value === '' && o.dataset.unitPrice) unit.value = Math.round(o.dataset.unitPrice);
-
-                const n = parseInt(qty.value || '0', 10), price = parseFloat(unit.value || '0');
-                if (!n || !price) { info.textContent = ''; return; }
-
-                const face = n * price, m = margin(o, price);
-                if (m !== null && !amountTouched) amount.value = Math.round(n * (price - m));
-                const paid = parseFloat(amount.value || '0');
-                const gap = face - paid;
-                info.textContent = 'Nilai voucher ' + rupiah(face) + ' · bayar ' + rupiah(paid)
-                    + ' · selisih ' + rupiah(gap) + ' (' + rupiah(gap / n) + ' per voucher untuk outlet)'
-                    + (m !== null ? '. Aturan outlet: ' + rupiah(m) + ' per voucher.' : '.');
-            }
-
-            select.addEventListener('change', () => { if (outlet()) amountTouched = false; render(true); });
-            [qty, unit, amount].forEach((el) => el.addEventListener('input', () => render(false)));
-            render(true);
-        })();
+            let key = 0;
+            const row = (l) => ({ key: ++key, product_id: String(l.product_id || ''), product_name: l.product_name || '', qty: l.qty || '', unit_price: l.unit_price || '' });
+            return {
+                types, lines: start.map(row), info: '', amountTouched: amount.value !== '',
+                rupiah: (n) => 'Rp ' + Math.round(n).toLocaleString('id-ID'),
+                init() {
+                    amount.addEventListener('input', () => { this.amountTouched = true; this.render(); });
+                    select.addEventListener('change', () => { if (this.outlet()) this.amountTouched = false; this.render(); });
+                    this.render();
+                },
+                outlet() { const o = select.selectedOptions[0]; return o && o.dataset.type === 'VOUCHER' ? o : null; },
+                margin(o, price) {
+                    const v = parseFloat(o.dataset.marginValue || '0');
+                    if (!o.dataset.marginType || !v) return null;
+                    return Math.min(price, o.dataset.marginType === 'percent' ? price * v / 100 : v);
+                },
+                pick(line) {
+                    const t = this.types.find((t) => String(t.id) === line.product_id);
+                    line.product_name = t ? t.name : '';
+                    if (t) line.unit_price = Math.round(t.price);
+                    this.changed();
+                },
+                add() { this.lines.push(row({})); },
+                remove(i) { this.lines.splice(i, 1); this.changed(); },
+                changed() { this.render(); },
+                render() {
+                    const o = this.outlet();
+                    this.$el.classList.toggle('hidden', !o);
+                    if (!o) return;
+                    const filled = this.lines.map((l) => [parseInt(l.qty || '0', 10), parseFloat(l.unit_price || '0')]).filter(([n, p]) => n > 0 && p > 0);
+                    if (!filled.length) { this.info = ''; return; }
+                    let n = 0, face = 0, expected = 0, hasRule = true;
+                    filled.forEach(([q, p]) => {
+                        n += q; face += q * p;
+                        const m = this.margin(o, p);
+                        if (m === null) hasRule = false; else expected += q * (p - m);
+                    });
+                    if (hasRule && !this.amountTouched) amount.value = Math.round(expected);
+                    const paid = parseFloat(amount.value || '0'), gap = face - paid;
+                    this.info = n.toLocaleString('id-ID') + ' voucher · nilai ' + this.rupiah(face) + ' · bayar ' + this.rupiah(paid)
+                        + ' · selisih ' + this.rupiah(gap) + ' (rata-rata ' + this.rupiah(gap / n) + ' per voucher untuk outlet)'
+                        + (hasRule ? '. Sesuai aturan outlet: bayar ' + this.rupiah(expected) + '.' : '.');
+                },
+            };
+        }
     </script>
 
     {{-- Status bayar & pilihan 1/3/6/12 bulan --}}
