@@ -61,6 +61,12 @@ class Deposit extends Model
             ->withPivot('amount')->withTimestamps()->orderBy('period_date');
     }
 
+    /** Outlet: isi paket voucher yang dibayar, per jenis voucher. */
+    public function voucherLines()
+    {
+        return $this->hasMany(DepositVoucherLine::class)->orderBy('unit_price');
+    }
+
     public function approver()
     {
         return $this->belongsTo(User::class, 'approved_by');
