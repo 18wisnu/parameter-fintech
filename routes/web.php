@@ -382,6 +382,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('/customers/{customer}/usage', [CustomerController::class, 'usage'])->middleware('throttle:30,1')->name('customers.usage');
     Route::resource('customers', CustomerController::class);
     Route::get('outlets', [\App\Http\Controllers\Admin\OutletController::class, 'index'])->name('outlets.index');
+    Route::put('outlets/{customer}/voucher-margin', [\App\Http\Controllers\Admin\OutletController::class, 'updateMargin'])->name('outlets.margin');
+    Route::put('outlets/deposits/{deposit}/package', [\App\Http\Controllers\Admin\OutletController::class, 'updatePackage'])->name('outlets.package');
 
     // --- TAGIHAN (Invoice) ---
     Route::get('invoices', [InvoiceController::class, 'index'])->name('invoices.index');

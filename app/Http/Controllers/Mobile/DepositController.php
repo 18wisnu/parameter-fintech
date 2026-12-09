@@ -58,6 +58,9 @@ class DepositController extends Controller
             'prepay' => 'nullable|boolean',
             'notes' => 'nullable|string|max:255',
             'proof_image' => 'nullable|image|max:2048',
+            // Outlet: isi paket voucher (opsional) untuk menghitung selisih nilai voucher vs harga paket
+            'voucher_qty' => 'nullable|integer|min:1|max:100000',
+            'voucher_unit_price' => 'nullable|numeric|min:100|max:10000000|required_with:voucher_qty',
         ]);
 
         $customer = Customer::findOrFail($request->customer_id); // tenant scope: hanya pelanggan unit ini
@@ -86,7 +89,13 @@ class DepositController extends Controller
             }
         } else {
             // Outlet voucher dll.: tidak terkait tagihan
-            $deposit = Deposit::create($attributes + ['customer_id' => $customer->id, 'invoice_id' => null]);
+            $package = [];
+            if ($customer->isOutlet() && $request->filled('voucher_qty')) {
+                $package = ['voucher_qty' => (int) $request->voucher_qty, 'voucher_unit_price' => (float) $request->voucher_unit_price];
+                // Harga satuan terakhir jadi isian bawaan setoran berikutnya
+                $customer->forceFill(['voucher_unit_price' => $package['voucher_unit_price']])->saveQuietly();
+            }
+            $deposit = Deposit::create($attributes + $package + ['customer_id' => $customer->id, 'invoice_id' => null]);
         }
 
         $business = Business::find(Auth::user()->current_business_id);

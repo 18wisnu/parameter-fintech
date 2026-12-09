@@ -56,12 +56,19 @@
                     <th class="px-4 py-3 font-semibold text-right">Setoran bulan ini</th>
                     <th class="px-4 py-3 font-semibold text-right">Total setoran</th>
                     <th class="px-4 py-3 font-semibold">Setoran terakhir</th>
+                    <th class="px-4 py-3 font-semibold text-right" title="Dari setoran yang diisi isi paketnya">Voucher dibeli</th>
+                    <th class="px-4 py-3 font-semibold text-right" title="Nilai voucher − harga paket">Selisih (untung outlet)</th>
+                    <th class="px-4 py-3 font-semibold text-right" title="Stok di server, atau perkiraan dari pola beli">Sisa voucher</th>
                     <th class="px-4 py-3 font-semibold">Status</th>
                 </tr>
             </thead>
             <tbody class="divide-y divide-slate-50">
                 @forelse($outlets as $o)
-                @php $d = $deposits[$o->id] ?? null; $inactive = $o->status === 'inactive'; @endphp
+                @php
+                    $d = $deposits[$o->id] ?? null; $inactive = $o->status === 'inactive';
+                    $pk = $packages[$o->id] ?? null;
+                    $stock = $o->mixradius_entity_id !== null ? ($serverStock[(string) $o->mixradius_entity_id] ?? null) : null;
+                @endphp
                 <tr class="hover:bg-slate-50 cursor-pointer" onclick="window.location='{{ route('customers.show', $o) }}'">
                     <td class="px-4 py-3">
                         <a href="{{ route('customers.show', $o) }}" class="font-semibold text-slate-800 hover:text-sky-700">{{ $o->name }}</a>
@@ -71,12 +78,24 @@
                     <td class="px-4 py-3 text-right font-semibold text-slate-800">Rp {{ number_format($d->month ?? 0, 0, ',', '.') }}</td>
                     <td class="px-4 py-3 text-right text-slate-600">Rp {{ number_format($d->total ?? 0, 0, ',', '.') }}</td>
                     <td class="px-4 py-3 text-slate-600 whitespace-nowrap">{{ $d?->last_date ? \Carbon\Carbon::parse($d->last_date)->locale('id')->translatedFormat('d M Y') : '—' }}</td>
+                    <td class="px-4 py-3 text-right text-slate-600">{{ $pk && $pk['qty'] ? number_format($pk['qty'], 0, ',', '.') : '—' }}</td>
+                    <td class="px-4 py-3 text-right whitespace-nowrap">
+                        @if($pk && $pk['qty'])
+                            <span class="font-semibold text-emerald-700">Rp {{ number_format($pk['gap'], 0, ',', '.') }}</span>
+                            <div class="text-xs text-slate-400">Rp {{ number_format($pk['gap_per_voucher'], 0, ',', '.') }} / voucher</div>
+                        @else — @endif
+                    </td>
+                    <td class="px-4 py-3 text-right whitespace-nowrap text-slate-600">
+                        @if($stock !== null){{ number_format($stock, 0, ',', '.') }}<div class="text-xs text-slate-400">server</div>
+                        @elseif(!empty($pk['estimate']))± {{ number_format($pk['estimate']['remaining'], 0, ',', '.') }}<div class="text-xs text-slate-400">perkiraan</div>
+                        @else — @endif
+                    </td>
                     <td class="px-4 py-3">
                         <span class="px-2 py-0.5 rounded-md text-xs font-semibold {{ $inactive ? 'bg-slate-100 text-slate-500' : 'bg-emerald-50 text-emerald-700' }}">{{ $inactive ? 'Nonaktif' : 'Aktif' }}</span>
                     </td>
                 </tr>
                 @empty
-                <tr><td colspan="6" class="px-4 py-14 text-center text-slate-400">
+                <tr><td colspan="9" class="px-4 py-14 text-center text-slate-400">
                     {{ request()->hasAny(['search', 'status']) ? 'Tidak ada outlet yang cocok dengan filter.' : 'Belum ada outlet.' }}
                 </td></tr>
                 @endforelse

@@ -242,6 +242,10 @@
     </div>
 </div>
 
+@if($outlet)
+    @include('admin.outlets._packages')
+@endif
+
 {{-- Tagihan --}}
 <div class="bg-white rounded-2xl border border-slate-100 overflow-hidden">
     <div class="flex items-center justify-between px-5 py-4 border-b border-slate-50">

@@ -42,13 +42,32 @@
                     <option value="" disabled @selected(!$preset['customer_id'])>-- Pilih Nama Pelanggan --</option>
                     @foreach($customers as $c)
                         {{-- Atribut data-type inilah yang akan dibaca oleh Javascript di bawah --}}
-                        <option value="{{ $c->id }}" data-type="{{ $c->type === 'reseller' ? 'VOUCHER' : 'MONTHLY' }}" data-status-url="{{ route('mobile.deposits.status', $c->id) }}" @selected(old('customer_id', $preset['customer_id']) == $c->id)>
+                        <option value="{{ $c->id }}" data-type="{{ $c->type === 'reseller' ? 'VOUCHER' : 'MONTHLY' }}" data-status-url="{{ route('mobile.deposits.status', $c->id) }}"
+                            @if($c->isOutlet()) data-unit-price="{{ (float) $c->voucher_unit_price ?: '' }}" data-margin-type="{{ $c->voucher_margin_type }}" data-margin-value="{{ (float) $c->voucher_margin_value ?: '' }}" @endif
+                            @selected(old('customer_id', $preset['customer_id']) == $c->id)>
                             {{ $c->name }}{{ $c->displayCode() ? ' · ' . $c->displayCode() : '' }} ({{ \App\Models\Customer::TYPES[$c->type] ?? strtoupper($c->type) }})
                         </option>
                     @endforeach
                 </select>
             </div>
 
+
+            {{-- Outlet: isi paket voucher yang dibayar (opsional) --}}
+            <div id="package_box" class="mb-4 hidden p-4 rounded-lg bg-sky-50 border border-sky-200">
+                <p class="text-sm font-bold text-sky-900 mb-1">Isi paket voucher (opsional)</p>
+                <p class="text-xs text-sky-800 mb-3">Isi bila outlet membeli voucher borongan. Dipakai untuk menghitung selisih nilai voucher dengan harga paket.</p>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-gray-700 text-xs font-bold mb-1">Jumlah voucher</label>
+                        <input type="number" name="voucher_qty" id="input_qty" min="1" value="{{ old('voucher_qty') }}" class="w-full px-3 py-3 border rounded-lg text-lg font-bold text-gray-700" placeholder="200">
+                    </div>
+                    <div>
+                        <label class="block text-gray-700 text-xs font-bold mb-1">Harga 1 voucher (Rp)</label>
+                        <input type="number" name="voucher_unit_price" id="input_unit" min="100" value="{{ old('voucher_unit_price') }}" class="w-full px-3 py-3 border rounded-lg text-lg font-bold text-gray-700" placeholder="3000">
+                    </div>
+                </div>
+                <p id="package_info" class="text-sm text-sky-900 mt-3"></p>
+            </div>
 
             {{-- Status bayar pelanggan + pilihan bayar beberapa bulan (diisi otomatis setelah pelanggan dipilih) --}}
             <div id="pay_status" class="mb-4 hidden"></div>
@@ -109,6 +128,54 @@
                 }
             }
         });
+    </script>
+
+    {{-- Paket voucher outlet: nilai voucher, selisih, isian nominal dari aturan keuntungan outlet --}}
+    <script>
+        (function () {
+            const select = document.getElementById('select_pelanggan');
+            const box = document.getElementById('package_box');
+            const qty = document.getElementById('input_qty');
+            const unit = document.getElementById('input_unit');
+            const info = document.getElementById('package_info');
+            const amount = document.getElementById('input_amount');
+            const rupiah = (n) => 'Rp ' + Math.round(n).toLocaleString('id-ID');
+            let amountTouched = amount.value !== '';
+            amount.addEventListener('input', () => { amountTouched = true; });
+
+            function outlet() {
+                const o = select.selectedOptions[0];
+                return o && o.dataset.type === 'VOUCHER' ? o : null;
+            }
+
+            function margin(o, price) {
+                const v = parseFloat(o.dataset.marginValue || '0');
+                if (!o.dataset.marginType || !v) return null;
+                return Math.min(price, o.dataset.marginType === 'percent' ? price * v / 100 : v);
+            }
+
+            function render(fromSelect) {
+                const o = outlet();
+                box.classList.toggle('hidden', !o);
+                if (!o) return;
+                if (fromSelect && unit.value === '' && o.dataset.unitPrice) unit.value = Math.round(o.dataset.unitPrice);
+
+                const n = parseInt(qty.value || '0', 10), price = parseFloat(unit.value || '0');
+                if (!n || !price) { info.textContent = ''; return; }
+
+                const face = n * price, m = margin(o, price);
+                if (m !== null && !amountTouched) amount.value = Math.round(n * (price - m));
+                const paid = parseFloat(amount.value || '0');
+                const gap = face - paid;
+                info.textContent = 'Nilai voucher ' + rupiah(face) + ' · bayar ' + rupiah(paid)
+                    + ' · selisih ' + rupiah(gap) + ' (' + rupiah(gap / n) + ' per voucher untuk outlet)'
+                    + (m !== null ? '. Aturan outlet: ' + rupiah(m) + ' per voucher.' : '.');
+            }
+
+            select.addEventListener('change', () => { if (outlet()) amountTouched = false; render(true); });
+            [qty, unit, amount].forEach((el) => el.addEventListener('input', () => render(false)));
+            render(true);
+        })();
     </script>
 
     {{-- Status bayar & pilihan 1/3/6/12 bulan --}}
