@@ -147,6 +147,11 @@ class CustomerController extends Controller
 
         $data = $request->validate($this->rules(null, $network));
         $data = $this->moneyDefaults($data);
+        if ($network) {
+            // Kode & username pelanggan dibuat oleh server jaringan, tidak bisa diisi sendiri
+            unset($data['customer_id']);
+            $data['phone'] = self::networkPhone($data['phone'] ?? null);
+        }
         $data['is_isolated'] = $request->boolean('is_isolated');
         $data['status'] = ($data['status'] ?? null) ?: ($data['is_isolated'] ? 'isolated' : 'active');
 
@@ -156,12 +161,31 @@ class CustomerController extends Controller
                 return back()->withInput()->withErrors(['product_id' => 'Paket tidak ditemukan di server jaringan.']);
             }
 
+            $entityId = null;
+            if (!empty($data['outlet_id'])) {
+                $outlet = Customer::where('type', Customer::OUTLET_TYPE)->whereNotNull('mixradius_entity_id')->find($data['outlet_id']);
+                if (!$outlet) {
+                    return back()->withInput()->withErrors(['outlet_id' => 'Outlet tidak ditemukan. Jalankan sinkron dulu.']);
+                }
+                $entityId = (int) $outlet->mixradius_entity_id;
+            }
+
+            // Non-reguler selalu prabayar (aturan server jaringan)
+            $subscription = $data['subscription_type'] ?? 'regular';
+            if ($subscription === 'non_regular') {
+                $data['billing_type'] = 'prepaid';
+            }
+
             try {
                 $created = MixradiusClient::forBusiness($business)->post('/v1/customers', array_filter([
                     'fullname' => $data['name'],
                     'product_id' => (int) $data['product_id'],
                     'billing_type' => $data['billing_type'] ?? null,
                     'billing_cycle' => $data['billing_cycle'] ?? null,
+                    'subscription_type' => $subscription,
+                    'entity_id' => $entityId,
+                    // Untuk hotspot, password portal = password login hotspot
+                    'portal_password' => $data['portal_password'] ?? null,
                     'email' => $data['email'] ?? null,
                     'phone' => $data['phone'] ?? null,
                     'address' => $data['address'] ?? null,
@@ -180,7 +204,7 @@ class CustomerController extends Controller
                 'mixradius_username' => $created['service_username'] ?? null,
                 'mixradius_synced_at' => now(),
             ];
-            $data['customer_id'] = ($data['customer_id'] ?? null) ?: ($created['customer_code'] ?? null);
+            $data['customer_id'] = $created['customer_code'] ?? null;
             $data['type'] = $this->localType($product['type'] ?? null);
             $data['package_fee'] = (float) ($product['price'] ?? 0);
             $data['product_name'] = $product['name'] ?? null;
@@ -188,7 +212,7 @@ class CustomerController extends Controller
             $data['status'] = 'active';
         }
 
-        unset($data['product_id']);
+        unset($data['product_id'], $data['portal_password'], $data['subscription_type'], $data['outlet_id']);
         $customer = Customer::create($data);
 
         foreach (User::inCurrentBusiness(['admin', 'owner'])->get() as $admin) {
@@ -209,7 +233,10 @@ class CustomerController extends Controller
                 : ' Tagihan pertama belum dibuat (belum mulai berlangganan bulan ini atau totalnya nol).';
         }
         if ($network) {
-            $msg .= ' Layanan internet aktif setelah tagihan pertama dibayar.';
+            $msg .= ' Layanan internet masih menunggu, aktif setelah tagihan pertama dibayar.';
+            if ($customer->mixradius_username) {
+                $msg .= " Username: {$customer->mixradius_username}.";
+            }
         }
 
         return redirect()->route('customers.show', $customer)->with('success', $msg);
@@ -347,11 +374,18 @@ class CustomerController extends Controller
         ];
 
         if ($creatingOnNetwork) {
-            return $rules + [
+            // Mengikuti batas di server jaringan (nama 3–100 huruf, email/HP pendek)
+            return array_merge($rules, [
+                'name' => 'required|string|min:3|max:100',
+                'email' => 'nullable|email|max:100',
+                'phone' => 'nullable|string|max:20',
                 'product_id' => 'required|integer',
                 'billing_type' => 'required|in:' . implode(',', array_keys(Customer::BILLING_TYPES)),
                 'billing_cycle' => 'required|in:' . implode(',', array_keys(Customer::BILLING_CYCLES)),
-            ];
+                'subscription_type' => 'nullable|in:' . implode(',', array_keys(Customer::SUBSCRIPTION_TYPES)),
+                'portal_password' => 'nullable|string|min:6|max:50',
+                'outlet_id' => 'nullable|integer',
+            ]);
         }
 
         if ($linked) {
@@ -404,6 +438,7 @@ class CustomerController extends Controller
             'linked' => $customer->isLinked() && $network,
             'products' => $products,
             'catalogError' => $catalogError,
+            'outlets' => $network && !$customer->exists ? self::networkOutlets() : collect(),
         ];
     }
 
@@ -411,6 +446,23 @@ class CustomerController extends Controller
     private function catalog(Business $business): array
     {
         return MixradiusClient::cachedCatalog($business);
+    }
+
+    /** Outlet hasil sinkron yang bisa dipilih sebagai pemilik pelanggan di server jaringan. */
+    public static function networkOutlets()
+    {
+        return Customer::where('type', Customer::OUTLET_TYPE)->whereNotNull('mixradius_entity_id')
+            ->where('status', '!=', 'inactive')->orderBy('name')->get(['id', 'name', 'mixradius_entity_id']);
+    }
+
+    /** 08xx / +62 8xx → 628xx seperti format di server jaringan. Nomor yang tidak dikenali dibiarkan. */
+    public static function networkPhone(?string $phone): ?string
+    {
+        if ($phone === null || trim($phone) === '') {
+            return null;
+        }
+
+        return \App\Services\Notify\Channels::normalizePhone($phone) ?? trim($phone);
     }
 
     private function localType(?string $remoteType): string

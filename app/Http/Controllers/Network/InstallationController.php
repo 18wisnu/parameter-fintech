@@ -33,6 +33,7 @@ class InstallationController extends NetworkController
         return view('network.installations.create', [
             'products' => $this->products(),
             'types' => self::TYPES,
+            'outlets' => \App\Http\Controllers\Admin\CustomerController::networkOutlets(),
         ]);
     }
 
@@ -50,7 +51,19 @@ class InstallationController extends NetworkController
             'longitude' => 'nullable|numeric|between:-180,180',
             'nas_port_type' => 'nullable|in:Ethernet,Virtual,Async',
             'notes' => 'nullable|string|max:1000',
+            'outlet_id' => 'nullable|integer',
         ]);
+
+        // Diajukan atas nama outlet/mitra (hanya kunci API tingkat ISP yang boleh)
+        if (!empty($data['outlet_id'])) {
+            $outlet = \App\Models\Customer::where('type', \App\Models\Customer::OUTLET_TYPE)->whereNotNull('mixradius_entity_id')->find($data['outlet_id']);
+            if (!$outlet) {
+                return back()->withInput()->withErrors(['outlet_id' => 'Outlet tidak ditemukan. Jalankan sinkron dulu.']);
+            }
+            $data['entity_id'] = (int) $outlet->mixradius_entity_id;
+        }
+        unset($data['outlet_id']);
+        $data['phone'] = \App\Http\Controllers\Admin\CustomerController::networkPhone($data['phone'] ?? null);
 
         if ($data['service_type'] !== 'ppp') {
             unset($data['nas_port_type']);

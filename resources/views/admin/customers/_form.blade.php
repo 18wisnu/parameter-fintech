@@ -19,19 +19,23 @@
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div class="sm:col-span-2">
                 <label class="{{ $label }}">Nama lengkap <span class="text-rose-500">*</span></label>
-                <input type="text" name="name" value="{{ old('name', $customer->name) }}" required class="{{ $input }}">
+                <input type="text" name="name" value="{{ old('name', $customer->name) }}" required @if($creatingOnNetwork) minlength="3" maxlength="100" @endif class="{{ $input }}">
             </div>
             <div>
                 <label class="{{ $label }}">ID Pelanggan</label>
-                <input type="text" name="customer_id" value="{{ old('customer_id', $customer->customer_id) }}" class="{{ $input }} font-mono" placeholder="{{ $creatingOnNetwork ? 'Kosongkan = dibuat otomatis' : 'Contoh: 100234' }}">
+                @if($creatingOnNetwork)
+                    <input type="text" value="Dibuat otomatis oleh server" disabled class="{{ $input }} font-mono bg-slate-50 text-slate-400">
+                @else
+                    <input type="text" name="customer_id" value="{{ old('customer_id', $customer->customer_id) }}" class="{{ $input }} font-mono" placeholder="Contoh: 100234">
+                @endif
             </div>
             <div>
                 <label class="{{ $label }}">No. HP / WhatsApp</label>
-                <input type="tel" name="phone" value="{{ old('phone', $customer->phone) }}" class="{{ $input }}" placeholder="628123456789">
+                <input type="tel" name="phone" value="{{ old('phone', $customer->phone) }}" @if($creatingOnNetwork) maxlength="20" @endif class="{{ $input }}" placeholder="628123456789">
             </div>
             <div class="sm:col-span-2">
                 <label class="{{ $label }}">Email</label>
-                <input type="email" name="email" value="{{ old('email', $customer->email) }}" class="{{ $input }}">
+                <input type="email" name="email" value="{{ old('email', $customer->email) }}" @if($creatingOnNetwork) maxlength="100" @endif class="{{ $input }}">
             </div>
             <div class="sm:col-span-2">
                 <label class="{{ $label }}">Alamat pemasangan</label>
@@ -74,6 +78,20 @@
                     </select>
                 </div>
                 <div>
+                    <label class="{{ $label }}">Jenis langganan</label>
+                    <select name="subscription_type" class="{{ $input }}">
+                        @foreach(Customer::SUBSCRIPTION_TYPES as $k => $v)<option value="{{ $k }}" @selected(old('subscription_type', 'regular') === $k)>{{ $v }}</option>@endforeach
+                    </select>
+                    <p class="text-xs text-slate-400 mt-1">Non-reguler selalu prabayar.</p>
+                </div>
+                <div>
+                    <label class="{{ $label }}">Outlet / mitra pemilik</label>
+                    <select name="outlet_id" class="{{ $input }}">
+                        <option value="">— Usaha sendiri —</option>
+                        @foreach($outlets as $o)<option value="{{ $o->id }}" @selected(old('outlet_id') == $o->id)>{{ $o->name }}</option>@endforeach
+                    </select>
+                </div>
+                <div>
                     <label class="{{ $label }}">Pembayaran</label>
                     <select name="billing_type" class="{{ $input }}">
                         @foreach(Customer::BILLING_TYPES as $k => $v)<option value="{{ $k }}" @selected(old('billing_type', $customer->billing_type) === $k)>{{ $v }}</option>@endforeach
@@ -85,8 +103,13 @@
                         @foreach(Customer::BILLING_CYCLES as $k => $v)<option value="{{ $k }}" @selected(old('billing_cycle', $customer->billing_cycle) === $k)>{{ $v }}</option>@endforeach
                     </select>
                 </div>
+                <div class="sm:col-span-2">
+                    <label class="{{ $label }}">Password portal / login hotspot</label>
+                    <input type="text" name="portal_password" minlength="6" maxlength="50" value="{{ old('portal_password') }}" autocomplete="off" class="{{ $input }} font-mono" placeholder="Minimal 6 karakter">
+                    <p class="text-xs text-slate-400 mt-1">Untuk paket Hotspot, ini juga password login hotspot pelanggan. Kosongkan = diatur server.</p>
+                </div>
             </div>
-            <p class="text-xs text-slate-400 mt-3">Akun internet (username) dibuat otomatis. Layanan aktif setelah tagihan pertama dibayar.</p>
+            <p class="text-xs text-slate-400 mt-3">Username dibuat otomatis oleh server (sama dengan ID pelanggan). Layanan menunggu sampai tagihan pertama dibayar.</p>
             @endif
 
         @elseif($linked)

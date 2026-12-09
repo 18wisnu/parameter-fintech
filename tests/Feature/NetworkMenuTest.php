@@ -204,6 +204,15 @@ class NetworkMenuTest extends TestCase
         ])->assertRedirect(route('network.installations.show', 12));
         // nas_port_type hanya untuk PPP
         Http::assertSent(fn (Request $r) => $r->method() === 'POST' && str_ends_with($r->url(), '/api/v1/installations') && !isset($r['nas_port_type']));
+
+        // Diajukan atas nama outlet → entity_id outlet; HP 08xx → 628xx
+        $outlet = Customer::create(['name' => 'Outlet Mawar', 'type' => Customer::OUTLET_TYPE, 'mixradius_entity_id' => '9']);
+        $this->get(route('network.installations.create'))->assertOk()->assertSee('Outlet Mawar');
+        $this->post(route('network.installations.store'), [
+            'fullname' => 'Budi', 'service_type' => 'ppp', 'product_id' => 1, 'phone' => '08123456789', 'outlet_id' => $outlet->id,
+        ])->assertRedirect();
+        Http::assertSent(fn (Request $r) => $r->method() === 'POST' && str_ends_with($r->url(), '/api/v1/installations')
+            && $r['fullname'] === 'Budi' && $r['entity_id'] === 9 && $r['phone'] === '628123456789' && !isset($r['outlet_id']));
     }
 
     public function test_access_rules(): void

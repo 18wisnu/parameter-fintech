@@ -15,6 +15,9 @@ class Customer extends Model
     public const STATUSES = ['active' => 'Aktif', 'isolated' => 'Isolir', 'inactive' => 'Nonaktif'];
     public const BILLING_TYPES = ['prepaid' => 'Prabayar', 'postpaid' => 'Pascabayar'];
 
+    /** Jenis langganan di server jaringan. Non-reguler selalu prabayar. */
+    public const SUBSCRIPTION_TYPES = ['regular' => 'Reguler', 'non_regular' => 'Non-reguler'];
+
     /** Tipe untuk pelanggan langganan (menu Pelanggan). Outlet voucher punya menu sendiri. */
     public const OUTLET_TYPE = 'reseller';
 
