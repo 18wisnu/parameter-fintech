@@ -16,6 +16,7 @@ class Deposit extends Model
         'user_id',
         'customer_id',
         'invoice_id',
+        'months',      // jumlah bulan yang dibayar sekaligus (1, 3, 6, 12)
         'amount',
         'description',
         'proof_image',
@@ -48,6 +49,16 @@ class Deposit extends Model
     public function invoice()
     {
         return $this->belongsTo(Invoice::class)->withoutGlobalScopes();
+    }
+
+    /**
+     * Tagihan (periode) yang dilunasi setoran ini. Satu tagihan hanya boleh dipegang satu
+     * setoran yang masih berlaku: UNIQUE(invoice_id) di tabel deposit_invoice.
+     */
+    public function invoices()
+    {
+        return $this->belongsToMany(Invoice::class)->withoutGlobalScopes()
+            ->withPivot('amount')->withTimestamps()->orderBy('period_date');
     }
 
     public function approver()

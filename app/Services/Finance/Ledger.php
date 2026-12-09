@@ -21,12 +21,17 @@ class Ledger
     /**
      * Lunasi tagihan + catat pemasukan + buka isolir, lalu perpanjang layanan di server.
      * Mengembalikan invoice terbaru (dengan status perpanjangan).
+     *
+     * $amount: bagian setoran untuk tagihan ini (setoran beberapa bulan dibagi per tagihan).
+     * $notify: false untuk tagihan selain yang terakhir dari setoran beberapa bulan, supaya
+     * pelanggan tidak menerima banyak pesan sekaligus.
      */
-    public static function payInvoice(Invoice $invoice, string $method, ?User $by, ?Deposit $deposit = null, ?string $notes = null): Invoice
+    public static function payInvoice(Invoice $invoice, string $method, ?User $by, ?Deposit $deposit = null, ?string $notes = null, ?float $amount = null, bool $notify = true): Invoice
     {
         $invoice->loadMissing('customer');
+        $amount ??= $deposit ? (float) $deposit->amount : (float) $invoice->amount;
 
-        DB::transaction(function () use ($invoice, $method, $by, $deposit, $notes) {
+        DB::transaction(function () use ($invoice, $method, $by, $deposit, $notes, $amount) {
             $invoice->update(['status' => 'paid', 'void_reason' => null]);
 
             if ($invoice->customer && $invoice->customer->is_isolated) {
@@ -41,7 +46,7 @@ class Ledger
                 'type' => 'income',
                 'account_id' => ChartOfAccount::byCode(ChartOfAccount::PENDAPATAN_INTERNET)->id,
                 'source_account_id' => ChartOfAccount::byCode(ChartOfAccount::KAS)->id,
-                'amount' => $deposit ? $deposit->amount : $invoice->amount,
+                'amount' => $amount,
                 'customer_id' => $invoice->customer_id,
                 'user_id' => $deposit?->user_id ?? $by?->id,
                 'invoice_id' => $invoice->id,
@@ -53,7 +58,9 @@ class Ledger
                     $customer?->displayCode() ? ' (' . $customer->displayCode() . ')' : ''),
                 'notes' => self::joinNotes([
                     $deposit ? 'Setoran oleh ' . ($deposit->user->name ?? '-') : null,
-                    $deposit && (float) $deposit->amount !== (float) $invoice->amount
+                    $deposit && (int) $deposit->months > 1
+                        ? sprintf('Bagian dari setoran %d bulan (STR-%05d, total Rp %s)', $deposit->months, $deposit->id, number_format($deposit->amount, 0, ',', '.')) : null,
+                    $deposit && $amount !== (float) $invoice->amount
                         ? 'Nominal tagihan Rp ' . number_format($invoice->amount, 0, ',', '.') : null,
                     $by && $deposit && $by->id !== $deposit->user_id ? 'Dikonfirmasi ' . $by->name : null,
                     !$deposit && $by ? 'Dicatat oleh ' . $by->name : null,
@@ -64,7 +71,7 @@ class Ledger
         });
 
         // Notifikasi lunas ke pelanggan & pembayaran masuk ke pemilik/admin
-        if ($invoice->customer && ($business = \App\Models\Business::find($invoice->business_id))) {
+        if ($notify && $invoice->customer && ($business = \App\Models\Business::find($invoice->business_id))) {
             $notifier = \App\Services\Notify\Notifier::for($business);
             $vars = $notifier->invoiceVars($invoice) + ['tanggal' => now()->locale('id')->translatedFormat('d F Y')];
             $notifier->toCustomer('payment_received', $invoice->customer, $vars, "paid:{$invoice->id}");
@@ -76,8 +83,11 @@ class Ledger
         return ServiceRenewal::afterPaid($invoice->fresh(), $method === 'transfer' ? 'bank_transfer' : 'cash', $label);
     }
 
-    /** Setoran yang tidak terkait tagihan (mis. penjualan voucher reseller). */
-    public static function deposit(Deposit $deposit, ?User $by): Transaction
+    /**
+     * Setoran yang tidak terkait tagihan (mis. penjualan voucher reseller), atau bagian setoran
+     * yang tagihannya ternyata sudah lunas lebih dulu ($amount + $notes menjelaskan).
+     */
+    public static function deposit(Deposit $deposit, ?User $by, ?float $amount = null, ?string $notes = null): Transaction
     {
         $deposit->loadMissing('customer', 'user');
         $customer = $deposit->customer;
@@ -94,7 +104,7 @@ class Ledger
             'type' => 'income',
             'account_id' => ChartOfAccount::byCode($account)->id,
             'source_account_id' => ChartOfAccount::byCode(ChartOfAccount::KAS)->id,
-            'amount' => $deposit->amount,
+            'amount' => $amount ?? $deposit->amount,
             'customer_id' => $deposit->customer_id,
             'user_id' => $deposit->user_id,
             'deposit_id' => $deposit->id,
@@ -105,6 +115,7 @@ class Ledger
             'notes' => self::joinNotes([
                 'Setoran oleh ' . ($deposit->user->name ?? '-'),
                 $by && $by->id !== $deposit->user_id ? 'Dikonfirmasi ' . $by->name : null,
+                $notes,
             ]),
             'is_locked' => true,
         ]);

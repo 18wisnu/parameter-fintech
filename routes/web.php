@@ -240,6 +240,7 @@ Route::middleware(['auth'])->prefix('mobile')->group(function () {
 
     Route::get('/deposits', [DepositController::class, 'index'])->name('mobile.deposits.index');
     Route::get('/deposits/create', [DepositController::class, 'create'])->name('mobile.deposits.create');
+    Route::get('/deposits/status/{customer}', [DepositController::class, 'status'])->name('mobile.deposits.status');
     Route::post('/deposits', [DepositController::class, 'store'])->name('mobile.deposits.store');
     Route::get('/salary', [MobileSalaryController::class, 'show'])->name('mobile.salary.show');
     Route::get('/collections', [\App\Http\Controllers\Mobile\CollectionController::class, 'index'])->name('mobile.collections.index');

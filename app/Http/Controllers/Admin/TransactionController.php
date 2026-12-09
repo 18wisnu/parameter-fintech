@@ -41,10 +41,12 @@ class TransactionController extends Controller
                     $deposit->update(['status' => 'rejected']);
                     $cancelled = true;
                 }
+                \App\Services\Finance\DepositAllocator::release(depositId: $depositId); // tagihannya bisa dibayar lagi
             }
             // Pembayaran tagihan dihapus → tagihan kembali belum bayar (kecuali masih ada pembayaran lain)
             if ($invoice && $invoice->status === 'paid' && !Transaction::where('invoice_id', $invoice->id)->exists()) {
                 $invoice->update(['status' => 'unpaid']);
+                \App\Services\Finance\DepositAllocator::release(invoiceId: $invoice->id);
                 $reopened = true;
             }
         });
